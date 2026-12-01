@@ -3,14 +3,14 @@ package no.nav.veilarbvedtaksstotte.controller
 import io.getunleash.DefaultUnleash
 import io.getunleash.UnleashContext
 import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
+import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktEnhetsvalgResponse
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktSok
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BrukereMedAntall
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
+import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.LagreEnhetsvalgRequest
 import no.nav.veilarbvedtaksstotte.service.AuthService
 import no.nav.veilarbvedtaksstotte.service.BeslutteroversiktService
 import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
@@ -83,40 +83,48 @@ class BeslutteroversiktController @Autowired constructor(
 
     @GetMapping("/enheter")
     @Operation(
-        summary = "Hent enheter med utkast til kvalitetssikring",
+        summary = "Hent mulige og lagrede enhetsvalg for kvalitetssikringsoversikten",
         description = """
                     Henter enheter med utkast i status TRENGER_BESLUTTER,
-                    KLAR_TIL_BESLUTTER eller KLAR_TIL_VEILEDER.
-                    Hver enhet vises én gang med enhetId og enhetNavn.
-                    Enhetene sorteres etter enhetId. Enhet 2103 vises bare ved tilgang til kode 6-brukere.
+                    KLAR_TIL_BESLUTTER eller KLAR_TIL_VEILEDER, samt innlogget veileders lagrede enhetsvalg
+                    filtrert mot enhetene som faktisk har utkast.
+                    Hver enhet vises én gang med enhetId og enhetNavn, sortert etter enhetId.
+                    Enhet 2103 vises bare ved tilgang til kode 6-brukere.
                     """,
         responses = [
             ApiResponse(
                 responseCode = "200",
                 content = [Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    array = ArraySchema(arraySchema = Schema(implementation = EnhetMedNavn::class))
+                    schema = Schema(implementation = BeslutteroversiktEnhetsvalgResponse::class)
                 )]
             ),
-            ApiResponse(
-                responseCode = "400",
-                content = [Content(schema = Schema(hidden = true))]
-            ),
-            ApiResponse(
-                responseCode = "403",
-                content = [Content(schema = Schema(hidden = true))]
-            ),
-            ApiResponse(
-                responseCode = "404",
-                content = [Content(schema = Schema(hidden = true))]
-            ),
-            ApiResponse(
-                responseCode = "500",
-                content = [Content(schema = Schema(hidden = true))]
-            )
+            ApiResponse(responseCode = "403", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "500", content = [Content(schema = Schema(hidden = true))])
         ]
     )
-    fun hentEnheterMedUtkast(): List<EnhetMedNavn> {
+    fun hentEnheterMedUtkast(): BeslutteroversiktEnhetsvalgResponse {
+        sjekkLandsdekkendeKvalitetssikringToggle()
+        return beslutteroversiktService.hentEnhetsvalg()
+    }
+
+    @PutMapping("/enheter")
+    @Operation(
+        summary = "Lagre enhetsvalg for kvalitetssikringsoversikten",
+        description = "Lagrer innlogget veileders valgte enheter i kvalitetssikringsoversikten.",
+        responses = [
+            ApiResponse(responseCode = "200", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "400", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "403", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "500", content = [Content(schema = Schema(hidden = true))])
+        ]
+    )
+    fun lagreEnhetsvalg(@RequestBody request: LagreEnhetsvalgRequest) {
+        sjekkLandsdekkendeKvalitetssikringToggle()
+        beslutteroversiktService.lagreEnhetsvalg(request.enheter)
+    }
+
+    private fun sjekkLandsdekkendeKvalitetssikringToggle() {
         val unleashContext = UnleashContext.builder()
             .userId(authService.innloggetVeilederIdent)
             .build()
@@ -124,8 +132,6 @@ class BeslutteroversiktController @Autowired constructor(
         if (!unleashService.isEnabled(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK, unleashContext)) {
             throw ResponseStatusException(HttpStatus.FORBIDDEN)
         }
-
-        return beslutteroversiktService.hentEnheterMedUtkast()
     }
 
     private companion object {

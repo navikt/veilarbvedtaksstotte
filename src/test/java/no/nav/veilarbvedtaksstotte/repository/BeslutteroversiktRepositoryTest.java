@@ -6,6 +6,7 @@ import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktSta
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn;
 import no.nav.veilarbvedtaksstotte.utils.DatabaseTest;
 import no.nav.veilarbvedtaksstotte.utils.DbTestUtils;
+import no.nav.common.types.identer.EnhetId;
 import no.nav.common.types.identer.NavIdent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,7 +160,7 @@ public class BeslutteroversiktRepositoryTest extends DatabaseTest {
                 .withBrukerOppfolgingsenhetNavn(enhetNavn)
                 .withStatus(BeslutteroversiktStatus.TRENGER_BESLUTTER));
 
-        assertEquals(of(new EnhetMedNavn(enhetId, enhetNavn)), beslutteroversiktRepository.hentEnheterMedUtkast());
+        assertEquals(of(new EnhetMedNavn(EnhetId.of(enhetId), enhetNavn)), beslutteroversiktRepository.hentEnheterMedUtkast());
     }
 
     @Test
@@ -193,8 +194,8 @@ public class BeslutteroversiktRepositoryTest extends DatabaseTest {
                 .withStatus(BeslutteroversiktStatus.KLAR_TIL_VEILEDER));
 
         assertEquals(of(
-                        new EnhetMedNavn("9901", "Enhet først"),
-                        new EnhetMedNavn("9902", "Lik dato, høyere rad-ID")),
+                        new EnhetMedNavn(EnhetId.of("9901"), "Enhet først"),
+                        new EnhetMedNavn(EnhetId.of("9902"), "Lik dato, høyere rad-ID")),
                 beslutteroversiktRepository.hentEnheterMedUtkast());
     }
 

@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static no.nav.veilarbvedtaksstotte.repository.BeslutteroversiktRepository.BESLUTTEROVERSIKT_BRUKER_TABLE;
+import static no.nav.veilarbvedtaksstotte.repository.BeslutteroversiktEnhetsvalgRepository.BESLUTTEROVERSIKT_ENHET_VALG_TABLE;
 import static no.nav.veilarbvedtaksstotte.repository.KilderRepository.KILDE_TABLE;
 import static no.nav.veilarbvedtaksstotte.repository.MeldingRepository.DIALOG_MELDING_TABLE;
 import static no.nav.veilarbvedtaksstotte.repository.MeldingRepository.SYSTEM_MELDING_TABLE;
@@ -26,6 +27,7 @@ public class DbTestUtils {
             OYEBLIKKSBILDE_TABLE,
             DIALOG_MELDING_TABLE,
             SYSTEM_MELDING_TABLE,
+            BESLUTTEROVERSIKT_ENHET_VALG_TABLE,
             BESLUTTEROVERSIKT_BRUKER_TABLE,
             VEDTAK_TABLE,
             "ARENA_VEDTAK",

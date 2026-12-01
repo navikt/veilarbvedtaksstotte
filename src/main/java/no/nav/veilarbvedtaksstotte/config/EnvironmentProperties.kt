@@ -49,4 +49,6 @@ data class EnvironmentProperties(
     val veilarbportefoljeUrl: String,
     val tilgangsmaskinUrl: String,
     val tilgangsmaskinTokenScope: String? = null,
+    val aoOppfolgingskontorUrl: String,
+    val aoOppfolgingskontorScope: String,
 )

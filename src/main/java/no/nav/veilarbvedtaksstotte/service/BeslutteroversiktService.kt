@@ -4,12 +4,16 @@ import io.getunleash.DefaultUnleash
 import io.getunleash.UnleashContext.builder
 import no.nav.common.types.identer.EnhetId
 import no.nav.common.types.identer.NavIdent
+import no.nav.veilarbvedtaksstotte.client.aoppfolgingskontor.AoOppfolgingskontorClient
+import no.nav.veilarbvedtaksstotte.client.norg2.Norg2Client
 import no.nav.veilarbvedtaksstotte.client.veilarbportefolje.dto.Etiketter
 import no.nav.veilarbvedtaksstotte.client.veilederogenhet.VeilarbveilederClient
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktBruker
+import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktEnhetsvalgResponse
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktSok
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BrukereMedAntall
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
+import no.nav.veilarbvedtaksstotte.repository.BeslutteroversiktEnhetsvalgRepository
 import no.nav.veilarbvedtaksstotte.repository.BeslutteroversiktRepository
 import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
 import org.springframework.http.HttpStatus
@@ -19,6 +23,9 @@ import org.springframework.web.server.ResponseStatusException
 @Service
 class BeslutteroversiktService(
     private val beslutteroversiktRepository: BeslutteroversiktRepository,
+    private val beslutteroversiktEnhetsvalgRepository: BeslutteroversiktEnhetsvalgRepository,
+    private val aoOppfolgingskontorClient: AoOppfolgingskontorClient,
+    private val norg2Client: Norg2Client,
     private val veiledereOgEnhetClient: VeilarbveilederClient,
     private val etiketterService: EtiketterService,
     private val authService: AuthService,
@@ -39,7 +46,7 @@ class BeslutteroversiktService(
         authService.sjekkModiaGenerellTilgang()
 
         val ekskluderteEnheter = if (!authService.harTilgangTilKode6Brukere()) {
-            listOf(EnhetId(VIKAFOSSEN_ENHET_ID))
+            listOf(VIKAFOSSEN_ENHET_ID)
         } else {
             emptyList()
         }
@@ -114,11 +121,77 @@ class BeslutteroversiktService(
         }
     }
 
-    fun hentEnheterMedUtkast(): List<EnhetMedNavn> =
-        beslutteroversiktRepository.hentEnheterMedUtkast()
-            .filter { it.enhetId != VIKAFOSSEN_ENHET_ID || authService.harTilgangTilKode6Brukere() }
+    fun hentEnheterMedUtkast(): List<EnhetMedNavn> {
+        val harKode6Tilgang = authService.harTilgangTilKode6Brukere()
+        return beslutteroversiktRepository.hentEnheterMedUtkast()
+            .filter { it.enhetId != VIKAFOSSEN_ENHET_ID || harKode6Tilgang }
+    }
+
+    fun hentEnhetsvalg(): BeslutteroversiktEnhetsvalgResponse {
+        authService.sjekkModiaGenerellTilgang()
+        val veilederIdent = NavIdent.of(authService.innloggetVeilederIdent)
+        val harKode6Tilgang = authService.harTilgangTilKode6Brukere()
+
+        val norgNavnPerEnhet = norg2Client.hentAktiveEnheter()
+            .filter { it.enhetNr != null && it.navn != null }
+            .associate { EnhetId.of(it.enhetNr) to it.navn }
+
+        fun medNorgNavn(enhetId: EnhetId): EnhetMedNavn {
+            val navn = norgNavnPerEnhet[enhetId]
+                ?: norg2Client.hentEnhet(enhetId.get())?.navn
+                ?: throw IllegalStateException("Fant ikke navn for enhet $enhetId i NORG")
+            return EnhetMedNavn(enhetId = enhetId, enhetNavn = navn)
+        }
+
+        val lagredeValg = beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(veilederIdent) ?: emptyList()
+
+        val valgteEnhetIder = lagredeValg
+            .filter { it != VIKAFOSSEN_ENHET_ID || harKode6Tilgang }
+            .distinct()
+        val valgteEnhetIdSet = valgteEnhetIder.toSet()
+
+        val enheterMedUtkastIder = beslutteroversiktRepository.hentEnheterMedUtkast()
+            .map { it.enhetId }
+            .filter { (it != VIKAFOSSEN_ENHET_ID || harKode6Tilgang) && it !in valgteEnhetIdSet }
+        val enheterMedUtkastIdSet = enheterMedUtkastIder.toSet()
+
+        val alleEnhetIder = aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()
+            .map { it.enhetId }
+            .filter {
+                (it != VIKAFOSSEN_ENHET_ID || harKode6Tilgang) &&
+                    it !in valgteEnhetIdSet &&
+                    it !in enheterMedUtkastIdSet
+            }
+
+        return BeslutteroversiktEnhetsvalgResponse(
+            alleEnheter = alleEnhetIder.map(::medNorgNavn),
+            enheterMedUtkast = enheterMedUtkastIder.map(::medNorgNavn),
+            valgteEnheter = valgteEnhetIder.map(::medNorgNavn),
+        )
+    }
+
+    fun lagreEnhetsvalg(enheter: List<EnhetId>) {
+        authService.sjekkModiaGenerellTilgang()
+        val veilederIdent = NavIdent.of(authService.innloggetVeilederIdent)
+
+        if (enheter.any { it == VIKAFOSSEN_ENHET_ID } && !authService.harTilgangTilKode6Brukere()) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Veileder mangler tilgang til enhet")
+        }
+
+        val gyldigeEnhetIder = hentGyldigeEnhetIder()
+        if (enheter.any { it !in gyldigeEnhetIder }) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Enhet er ikke et gyldig enhetsvalg")
+        }
+
+        beslutteroversiktEnhetsvalgRepository.lagreEnhetsvalg(veilederIdent, enheter.distinct())
+    }
+
+    private fun hentGyldigeEnhetIder(): Set<EnhetId> = buildSet {
+        aoOppfolgingskontorClient.hentAlleOppfolgingsenheter().forEach { add(it.enhetId) }
+        beslutteroversiktRepository.hentEnheterMedUtkast().forEach { add(it.enhetId) }
+    }
 
     private companion object {
-        const val VIKAFOSSEN_ENHET_ID = "2103"
+        val VIKAFOSSEN_ENHET_ID = EnhetId("2103")
     }
 }

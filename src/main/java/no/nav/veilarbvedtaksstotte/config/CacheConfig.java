@@ -7,6 +7,8 @@ import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @Configuration
@@ -24,6 +26,7 @@ public class CacheConfig {
     public static final String OPPFOLGINGPERIODER_CACHE_NAME = "oppfolgingperioder";
     public static final String NORG2_ENHET_KONTAKTINFO_CACHE_NAME = "enhet-kontaktinfo";
     public static final String NORG2_ENHET_ORGANISERING_CACHE_NAME = "enhet-organisering";
+    public static final String ALLE_OPPFOLGINGSENHETER_CACHE_NAME = "alle-oppfolgingsenheter";
 
     @Bean
     public Cache oppfolgingsstatusCache() {
@@ -110,6 +113,14 @@ public class CacheConfig {
         return new CaffeineCache(NORG2_ENHET_ORGANISERING_CACHE_NAME, Caffeine.newBuilder()
                 .expireAfterWrite(1, TimeUnit.HOURS)
                 .maximumSize(1000)
+                .build());
+    }
+
+    @Bean
+    public Cache alleOppfolgingsenheterCache() {
+        return new CaffeineCache(ALLE_OPPFOLGINGSENHETER_CACHE_NAME, Caffeine.newBuilder()
+                .expireAfterWrite(10, TimeUnit.MINUTES)
+                .maximumSize(1)
                 .build());
     }
 }
