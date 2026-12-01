@@ -11,6 +11,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import no.nav.common.types.identer.EnhetId
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
@@ -34,7 +35,7 @@ class AoOppfolgingskontorClientImplTest {
         givenThat(
             post(urlEqualTo("/graphql"))
                 .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer SYSTEM_TOKEN"))
-                .withRequestBody(equalToJson("""{"query":"query { alleKontor { kontorId kontorNavn } }"}"""))
+                .withRequestBody(equalToJson("""{"query":"query { alleKontor(ident: \"\") { kontorId kontorNavn } }"}"""))
                 .willReturn(
                     aResponse()
                         .withStatus(200)
@@ -62,5 +63,32 @@ class AoOppfolgingskontorClientImplTest {
             ),
             enheter
         )
+    }
+
+    @Test
+    fun `hentAlleOppfolgingsenheter kaster feil ved graphql errors`() {
+        givenThat(
+            post(urlEqualTo("/graphql"))
+                .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer SYSTEM_TOKEN"))
+                .withRequestBody(equalToJson("""{"query":"query { alleKontor(ident: \"\") { kontorId kontorNavn } }"}"""))
+                .willReturn(
+                    aResponse()
+                        .withStatus(200)
+                        .withBody(
+                            """
+                            {
+                              "errors": [
+                                { "message": "Validation error" }
+                              ],
+                              "data": null
+                            }
+                            """.trimIndent()
+                        )
+                )
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            client.hentAlleOppfolgingsenheter()
+        }
     }
 }

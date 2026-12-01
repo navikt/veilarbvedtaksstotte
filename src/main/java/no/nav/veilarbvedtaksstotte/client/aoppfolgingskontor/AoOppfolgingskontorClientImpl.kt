@@ -38,7 +38,12 @@ open class AoOppfolgingskontorClientImpl(
                 .orElseThrow { IllegalStateException("Tom respons fra ao-oppfolgingskontor") }
 
             val parsed = JsonUtils.fromJson(responseJson, GraphqlAlleKontorResponse::class.java)
-            val kontorer = parsed?.data?.alleKontor ?: emptyList()
+            if (!parsed?.errors.isNullOrEmpty()) {
+                val feilmelding = parsed.errors.joinToString("; ") { it.message ?: "Ukjent GraphQL-feil" }
+                throw IllegalStateException("GraphQL-feil fra ao-oppfolgingskontor: $feilmelding")
+            }
+            val kontorer = parsed?.data?.alleKontor
+                ?: throw IllegalStateException("Mangler data.alleKontor i respons fra ao-oppfolgingskontor")
 
             return kontorer.map { EnhetMedNavn(enhetId = EnhetId.of(it.kontorId), enhetNavn = it.kontorNavn) }
         }
@@ -46,6 +51,11 @@ open class AoOppfolgingskontorClientImpl(
 
     data class GraphqlAlleKontorResponse(
         val data: GraphqlAlleKontorData? = null,
+        val errors: List<GraphqlError>? = null,
+    )
+
+    data class GraphqlError(
+        val message: String? = null,
     )
 
     data class GraphqlAlleKontorData(
@@ -58,6 +68,6 @@ open class AoOppfolgingskontorClientImpl(
     )
 
     companion object {
-        private const val ALLE_KONTOR_QUERY = "query { alleKontor { kontorId kontorNavn } }"
+        private const val ALLE_KONTOR_QUERY = "query { alleKontor(ident: \"\") { kontorId kontorNavn } }"
     }
 }
