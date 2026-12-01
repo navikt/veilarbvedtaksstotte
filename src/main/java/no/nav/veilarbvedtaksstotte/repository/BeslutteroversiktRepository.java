@@ -243,7 +243,7 @@ public class BeslutteroversiktRepository {
         );
 
         return db.query(sql, (rs, rowNum) -> new EnhetMedNavn(
-                        rs.getString(BRUKER_OPPFOLGINGSENHET_ID),
+                        EnhetId.of(rs.getString(BRUKER_OPPFOLGINGSENHET_ID)),
                         rs.getString(BRUKER_OPPFOLGINGSENHET_NAVN)),
                 getName(BeslutteroversiktStatus.TRENGER_BESLUTTER),
                 getName(BeslutteroversiktStatus.KLAR_TIL_BESLUTTER),

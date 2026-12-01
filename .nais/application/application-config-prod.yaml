@@ -128,6 +128,10 @@ spec:
       value: http://populasjonstilgangskontroll.tilgangsmaskin
     - name: TILGANGSMASKIN_TOKEN_SCOPE
       value: api://prod-gcp.tilgangsmaskin.populasjonstilgangskontroll/.default
+    - name: AO_OPPFOLGINGSKONTOR_URL
+      value: http://ao-oppfolgingskontor.dab
+    - name: AO_OPPFOLGINGSKONTOR_TOKEN_SCOPE
+      value: api://prod-gcp.dab.ao-oppfolgingskontor/.default
     # Topics
     - name: ARENA_VEDTAK_TOPIC
       value: teamarenanais.aapen-arena-14avedtakiverksatt-v1-p
@@ -219,6 +223,8 @@ spec:
           namespace: obo
         - application: populasjonstilgangskontroll
           namespace: tilgangsmaskin
+        - application: ao-oppfolgingskontor
+          namespace: dab
       external:
         - host: dokarkiv.prod-fss-pub.nais.io
         - host: dokdistfordeling.prod-fss-pub.nais.io

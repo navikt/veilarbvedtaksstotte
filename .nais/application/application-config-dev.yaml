@@ -129,6 +129,10 @@ spec:
       value: api://dev-gcp.obo.veilarbportefolje/.default
     - name: TILGANGSMASKIN_URL
       value: http://populasjonstilgangskontroll.tilgangsmaskin
+    - name: AO_OPPFOLGINGSKONTOR_URL
+      value: http://ao-oppfolgingskontor.dab
+    - name: AO_OPPFOLGINGSKONTOR_TOKEN_SCOPE
+      value: api://dev-gcp.dab.ao-oppfolgingskontor/.default
   azure:
     application:
       allowAllUsers: true
@@ -222,6 +226,8 @@ spec:
           namespace: obo
         - application: populasjonstilgangskontroll
           namespace: tilgangsmaskin
+        - application: ao-oppfolgingskontor
+          namespace: dab
       external:
         - host: dokarkiv-q2.dev-fss-pub.nais.io
         - host: dokdistkanal-q2.dev-fss-pub.nais.io
