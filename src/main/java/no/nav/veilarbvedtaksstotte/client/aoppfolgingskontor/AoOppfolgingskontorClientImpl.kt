@@ -42,8 +42,7 @@ open class AoOppfolgingskontorClientImpl(
     }
 
     companion object {
-        // ident er nullbar i ao-oppfolgingskontor, men uten standardverdi. graphql-kotlin krever derfor at argumentet sendes.
-        private const val ALLE_KONTOR_QUERY = "query { alleKontor(ident: null) { kontorId kontorNavn } }"
+        private const val ALLE_KONTOR_QUERY = "query { alleKontor { kontorId kontorNavn } }"
 
         // Eneste overgang fra rått GraphQL-svar til domenetyper. Alt som ikke kan bli en gyldig
         // EnhetMedNavn, gir AoOppfolgingskontorFeil i stedet for en ufullstendig liste.
