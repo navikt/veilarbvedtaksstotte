@@ -84,7 +84,7 @@ class AoOppfolgingskontorClientImplTest {
         givenThat(
             post(urlEqualTo("/graphql"))
                 .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer SYSTEM_TOKEN"))
-                .withRequestBody(equalToJson("""{"query":"query { alleKontor(ident: null) { kontorId kontorNavn } }"}"""))
+                .withRequestBody(equalToJson("""{"query":"query { alleKontor { kontorId kontorNavn } }"}"""))
                 .willReturn(aResponse().withStatus(200).withBody(responsBody))
         )
     }
