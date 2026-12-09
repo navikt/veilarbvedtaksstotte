@@ -2,18 +2,23 @@ package no.nav.veilarbvedtaksstotte.service;
 
 import io.getunleash.DefaultUnleash;
 import io.getunleash.UnleashContext;
+import no.nav.common.client.norg2.Enhet;
 import no.nav.common.types.identer.EnhetId;
 import no.nav.common.types.identer.NavIdent;
+import no.nav.veilarbvedtaksstotte.client.aoppfolgingskontor.AoOppfolgingskontorClient;
+import no.nav.veilarbvedtaksstotte.client.norg2.Norg2Client;
 import no.nav.veilarbvedtaksstotte.client.veilarbportefolje.dto.Etiketter;
 import no.nav.veilarbvedtaksstotte.client.veilederogenhet.VeilarbveilederClient;
 import no.nav.veilarbvedtaksstotte.client.veilederogenhet.dto.PortefoljeEnhet;
 import no.nav.veilarbvedtaksstotte.client.veilederogenhet.dto.VeilederEnheterDTO;
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktBruker;
+import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktEnhetsvalgResponse;
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktSok;
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktSokFilter;
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktStatus;
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BrukereMedAntall;
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn;
+import no.nav.veilarbvedtaksstotte.repository.BeslutteroversiktEnhetsvalgRepository;
 import no.nav.veilarbvedtaksstotte.repository.BeslutteroversiktRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -48,6 +53,12 @@ public class BeslutteroversiktServiceTest {
 
     private final BeslutteroversiktRepository beslutteroversiktRepository = mock(BeslutteroversiktRepository.class);
 
+    private final BeslutteroversiktEnhetsvalgRepository beslutteroversiktEnhetsvalgRepository = mock(BeslutteroversiktEnhetsvalgRepository.class);
+
+    private final AoOppfolgingskontorClient aoOppfolgingskontorClient = mock(AoOppfolgingskontorClient.class);
+
+    private final Norg2Client norg2Client = mock(Norg2Client.class);
+
     private final VeilarbveilederClient veiledereOgEnhetClient = mock(VeilarbveilederClient.class);
 
     private final EtiketterService etiketterService = mock(EtiketterService.class);
@@ -56,29 +67,31 @@ public class BeslutteroversiktServiceTest {
 
     private final DefaultUnleash defaultUnleash = mock(DefaultUnleash.class);
 
-    private final BeslutteroversiktService beslutteroversiktService = new BeslutteroversiktService(beslutteroversiktRepository, veiledereOgEnhetClient, etiketterService, authService, defaultUnleash);
+    private final BeslutteroversiktService beslutteroversiktService = new BeslutteroversiktService(beslutteroversiktRepository, beslutteroversiktEnhetsvalgRepository, aoOppfolgingskontorClient, norg2Client, veiledereOgEnhetClient, etiketterService, authService, defaultUnleash);
 
     private final static BrukereMedAntall INGEN_BRUKERE = new BrukereMedAntall(Collections.emptyList(), 0);
 
+    private static final NavIdent VEILEDER = NavIdent.of(TEST_VEILEDER_IDENT);
+
+    private static final List<EnhetId> INGEN_EKSKLUDERTE_ENHETER = List.of();
+
     @Test
-    public void hentEnheterMedUtkast__skjuler_kode6_enhet_uten_tilgang() {
-        EnhetMedNavn vanligEnhet = new EnhetMedNavn("1234", "Nav Eksempel");
-        EnhetMedNavn kode6Enhet = new EnhetMedNavn("2103", "Nav Vikafossen");
-        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of(vanligEnhet, kode6Enhet));
+    public void hentEkskluderteEnheter__ekskluderer_vikafossen_uten_kode6_tilgang() {
         when(authService.harTilgangTilKode6Brukere()).thenReturn(false);
 
-        assertEquals(List.of(vanligEnhet), beslutteroversiktService.hentEnheterMedUtkast());
-        verify(authService).harTilgangTilKode6Brukere();
+        assertEquals(VIKAFOSSEN, beslutteroversiktService.hentEkskluderteEnheter());
     }
 
     @Test
-    public void hentEnheterMedUtkast__viser_kode6_enhet_med_tilgang() {
-        EnhetMedNavn kode6Enhet = new EnhetMedNavn("2103", "Nav Vikafossen");
-        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of(kode6Enhet));
-        when(authService.harTilgangTilKode6Brukere()).thenReturn(true);
+    public void hentEnhetsvalg__feiler_nar_norg_ikke_kjenner_enheten() {
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of());
+        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of());
+        when(norg2Client.hentAktiveEnheter()).thenReturn(List.of());
+        when(norg2Client.hentEnhet("9999")).thenReturn(null);
+        when(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(VEILEDER)).thenReturn(List.of(EnhetId.of("9999")));
 
-        assertEquals(List.of(kode6Enhet), beslutteroversiktService.hentEnheterMedUtkast());
-        verify(authService).harTilgangTilKode6Brukere();
+        assertThrows(IllegalStateException.class,
+                () -> beslutteroversiktService.hentEnhetsvalg(VEILEDER, INGEN_EKSKLUDERTE_ENHETER));
     }
 
     @Test
@@ -170,7 +183,7 @@ public class BeslutteroversiktServiceTest {
     public void sokEtterBruker__skal_sensurere_brukere() {
         when(authService.getInnloggetVeilederIdent()).thenReturn(TEST_VEILEDER_IDENT);
         BeslutteroversiktService beslutteroversiktService =
-                spy(new BeslutteroversiktService(beslutteroversiktRepository, veiledereOgEnhetClient, etiketterService, authService, defaultUnleash));
+                spy(new BeslutteroversiktService(beslutteroversiktRepository, beslutteroversiktEnhetsvalgRepository, aoOppfolgingskontorClient, norg2Client, veiledereOgEnhetClient, etiketterService, authService, defaultUnleash));
 
         when(beslutteroversiktRepository.sokEtterBrukere(any(), any(NavIdent.class))).thenReturn(INGEN_BRUKERE);
         when(veiledereOgEnhetClient.hentInnloggetVeilederEnheter()).thenReturn(
@@ -416,6 +429,89 @@ public class BeslutteroversiktServiceTest {
         BrukereMedAntall resultat = beslutteroversiktService.hentBeslutteroversikt(new BeslutteroversiktSok());
 
         assertEquals(etiketter, resultat.getBrukere().getFirst().getEtiketter());
+    }
+
+    @Test
+    public void hentEnhetsvalg__returnerer_disjunkte_sorterte_mengder_med_navn_fra_norg_uten_ekskluderte_enheter() {
+        EnhetMedNavn valgtMedUtkast = EnhetMedNavn.of(EnhetId.of("1234"), "Gammelt navn 1234");
+        EnhetMedNavn ikkeValgtMedUtkast = EnhetMedNavn.of(EnhetId.of("5678"), "Gammelt navn 5678");
+        EnhetMedNavn kunOppfolgingsenhet = EnhetMedNavn.of(EnhetId.of("4321"), "Gammelt navn 4321");
+        EnhetMedNavn kode6Enhet = EnhetMedNavn.of(EnhetId.of("2103"), "Nav Vikafossen");
+
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter())
+                .thenReturn(List.of(valgtMedUtkast, ikkeValgtMedUtkast, kunOppfolgingsenhet, kode6Enhet));
+        when(beslutteroversiktRepository.hentEnheterMedUtkast())
+                .thenReturn(List.of(valgtMedUtkast, ikkeValgtMedUtkast, kode6Enhet));
+        when(norg2Client.hentAktiveEnheter()).thenReturn(List.of(
+                new Enhet().setEnhetNr("1234").setNavn("Norg 1234"),
+                new Enhet().setEnhetNr("5678").setNavn("Norg 5678"),
+                new Enhet().setEnhetNr("4321").setNavn("Norg 4321")
+        ));
+        when(norg2Client.hentEnhet("9999"))
+                .thenReturn(new Enhet().setEnhetNr("9999").setNavn("Nav Nedlagt Fra Norg Enkeltkall"));
+        when(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(VEILEDER))
+                .thenReturn(List.of(EnhetId.of("9999"), EnhetId.of("2103"), EnhetId.of("1234")));
+
+        BeslutteroversiktEnhetsvalgResponse resultat = beslutteroversiktService.hentEnhetsvalg(VEILEDER, VIKAFOSSEN);
+
+        assertEquals(
+                List.of(
+                        EnhetMedNavn.of(EnhetId.of("1234"), "Norg 1234"),
+                        EnhetMedNavn.of(EnhetId.of("9999"), "Nav Nedlagt Fra Norg Enkeltkall")
+                ),
+                resultat.getValgteEnheter()
+        );
+        assertEquals(List.of(EnhetMedNavn.of(EnhetId.of("5678"), "Norg 5678")), resultat.getEnheterMedUtkast());
+        assertEquals(List.of(EnhetMedNavn.of(EnhetId.of("4321"), "Norg 4321")), resultat.getAlleEnheter());
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    public void lagreEnhetsvalg__fjerner_duplikater_og_godtar_enheter_fra_oppfolgingskontor_og_utkast() {
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of(
+                EnhetMedNavn.of(EnhetId.of("1234"), "Nav Eksempel")
+        ));
+        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of(
+                EnhetMedNavn.of(EnhetId.of("4321"), "Nav Med Utkast")
+        ));
+
+        beslutteroversiktService.lagreEnhetsvalg(VEILEDER, List.of(
+                EnhetId.of("1234"),
+                EnhetId.of("4321"),
+                EnhetId.of("1234")
+        ), INGEN_EKSKLUDERTE_ENHETER);
+
+        verify(beslutteroversiktEnhetsvalgRepository).lagreEnhetsvalg(
+                VEILEDER,
+                List.of(EnhetId.of("1234"), EnhetId.of("4321"))
+        );
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    public void lagreEnhetsvalg__gir_400_ved_ukjent_oppfolgingskontor() {
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of(
+                EnhetMedNavn.of(EnhetId.of("1234"), "Nav Eksempel")
+        ));
+        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of());
+        List<EnhetId> enheter = List.of(EnhetId.of("9999"));
+
+        ResponseStatusException feil = assertThrows(ResponseStatusException.class,
+                () -> beslutteroversiktService.lagreEnhetsvalg(VEILEDER, enheter, INGEN_EKSKLUDERTE_ENHETER));
+
+        assertEquals(HttpStatus.BAD_REQUEST, feil.getStatusCode());
+        verifyNoInteractions(beslutteroversiktEnhetsvalgRepository);
+    }
+
+    @Test
+    public void lagreEnhetsvalg__gir_403_ved_ekskludert_enhet() {
+        List<EnhetId> enheter = List.of(EnhetId.of("2103"));
+
+        ResponseStatusException feil = assertThrows(ResponseStatusException.class,
+                () -> beslutteroversiktService.lagreEnhetsvalg(VEILEDER, enheter, VIKAFOSSEN));
+
+        assertEquals(HttpStatus.FORBIDDEN, feil.getStatusCode());
+        verifyNoInteractions(beslutteroversiktEnhetsvalgRepository);
     }
 
     private static BeslutteroversiktBruker lagBruker(long vedtakId, String fnr, String fornavn, String etternavn) {

@@ -242,8 +242,8 @@ public class BeslutteroversiktRepository {
                 BRUKER_OPPFOLGINGSENHET_ID, BRUKER_OPPFOLGINGSENHET_NAVN, BRUKER_OPPFOLGINGSENHET_ID
         );
 
-        return db.query(sql, (rs, rowNum) -> new EnhetMedNavn(
-                        rs.getString(BRUKER_OPPFOLGINGSENHET_ID),
+        return db.query(sql, (rs, rowNum) -> EnhetMedNavn.of(
+                        EnhetId.of(rs.getString(BRUKER_OPPFOLGINGSENHET_ID)),
                         rs.getString(BRUKER_OPPFOLGINGSENHET_NAVN)),
                 getName(BeslutteroversiktStatus.TRENGER_BESLUTTER),
                 getName(BeslutteroversiktStatus.KLAR_TIL_BESLUTTER),

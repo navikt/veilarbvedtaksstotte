@@ -3,14 +3,15 @@ package no.nav.veilarbvedtaksstotte.controller
 import io.getunleash.DefaultUnleash
 import io.getunleash.UnleashContext
 import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
+import no.nav.common.types.identer.NavIdent
+import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktEnhetsvalgResponse
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BeslutteroversiktSok
 import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.BrukereMedAntall
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
+import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.LagreEnhetsvalgRequest
 import no.nav.veilarbvedtaksstotte.service.AuthService
 import no.nav.veilarbvedtaksstotte.service.BeslutteroversiktService
 import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
@@ -83,40 +84,58 @@ class BeslutteroversiktController @Autowired constructor(
 
     @GetMapping("/enheter")
     @Operation(
-        summary = "Hent enheter med utkast til kvalitetssikring",
+        summary = "Hent enhetsvalg for kvalitetssikringsoversikten",
         description = """
-                    Henter enheter med utkast i status TRENGER_BESLUTTER,
-                    KLAR_TIL_BESLUTTER eller KLAR_TIL_VEILEDER.
-                    Hver enhet vises én gang med enhetId og enhetNavn.
-                    Enhetene sorteres etter enhetId. Enhet 2103 vises bare ved tilgang til kode 6-brukere.
+                    Henter tre disjunkte lister med enheter. En enhet ligger bare i én av dem, i denne prioriteten:
+                    
+                    * valgteEnheter: innlogget veileders lagrede enhetsvalg. Listen er ikke filtrert mot de andre
+                      listene, og kan inneholde enheter som ikke lenger har utkast eller er nedlagt.
+                    * enheterMedUtkast: enheter med utkast i status TRENGER_BESLUTTER, KLAR_TIL_BESLUTTER eller
+                      KLAR_TIL_VEILEDER som ikke er valgt.
+                    * alleEnheter: øvrige oppfølgingskontor fra ao-oppfolgingskontor.
+                    
+                    Enhetsnavn hentes fra NORG. Enhet 2103 vises bare ved tilgang til kode 6-brukere.
                     """,
         responses = [
             ApiResponse(
                 responseCode = "200",
                 content = [Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    array = ArraySchema(arraySchema = Schema(implementation = EnhetMedNavn::class))
+                    schema = Schema(implementation = BeslutteroversiktEnhetsvalgResponse::class)
                 )]
             ),
-            ApiResponse(
-                responseCode = "400",
-                content = [Content(schema = Schema(hidden = true))]
-            ),
-            ApiResponse(
-                responseCode = "403",
-                content = [Content(schema = Schema(hidden = true))]
-            ),
-            ApiResponse(
-                responseCode = "404",
-                content = [Content(schema = Schema(hidden = true))]
-            ),
-            ApiResponse(
-                responseCode = "500",
-                content = [Content(schema = Schema(hidden = true))]
-            )
+            ApiResponse(responseCode = "403", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "500", content = [Content(schema = Schema(hidden = true))])
         ]
     )
-    fun hentEnheterMedUtkast(): List<EnhetMedNavn> {
+    fun hentEnhetsvalg(): BeslutteroversiktEnhetsvalgResponse {
+        sjekkLandsdekkendeKvalitetssikringToggle()
+        authService.sjekkModiaGenerellTilgang()
+        return beslutteroversiktService.hentEnhetsvalg(NavIdent.of(authService.innloggetVeilederIdent))
+    }
+
+    @PutMapping("/enheter")
+    @Operation(
+        summary = "Lagre enhetsvalg for kvalitetssikringsoversikten",
+        description = """
+                    Erstatter innlogget veileders lagrede enhetsvalg. Hver enhet må være et oppfølgingskontor fra
+                    ao-oppfolgingskontor eller ha utkast til kvalitetssikring. Enhet 2103 krever tilgang til
+                    kode 6-brukere.
+                    """,
+        responses = [
+            ApiResponse(responseCode = "200", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "400", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "403", content = [Content(schema = Schema(hidden = true))]),
+            ApiResponse(responseCode = "500", content = [Content(schema = Schema(hidden = true))])
+        ]
+    )
+    fun lagreEnhetsvalg(@RequestBody request: LagreEnhetsvalgRequest) {
+        sjekkLandsdekkendeKvalitetssikringToggle()
+        authService.sjekkModiaGenerellTilgang()
+        beslutteroversiktService.lagreEnhetsvalg(NavIdent.of(authService.innloggetVeilederIdent), request.enheter)
+    }
+
+    private fun sjekkLandsdekkendeKvalitetssikringToggle() {
         val unleashContext = UnleashContext.builder()
             .userId(authService.innloggetVeilederIdent)
             .build()
@@ -124,8 +143,6 @@ class BeslutteroversiktController @Autowired constructor(
         if (!unleashService.isEnabled(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK, unleashContext)) {
             throw ResponseStatusException(HttpStatus.FORBIDDEN)
         }
-
-        return beslutteroversiktService.hentEnheterMedUtkast()
     }
 
     private companion object {

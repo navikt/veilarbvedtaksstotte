@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Import;
 @Configuration
 @Import({
         BeslutteroversiktRepository.class,
+        BeslutteroversiktEnhetsvalgRepository.class,
         KilderRepository.class,
         MeldingRepository.class,
         OyeblikksbildeRepository.class,
