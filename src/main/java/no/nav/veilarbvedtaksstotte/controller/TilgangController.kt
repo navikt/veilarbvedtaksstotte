@@ -32,18 +32,9 @@ class TilgangController(
 ) {
     @PostMapping("/hent-tilgang")
     fun hentVeilederTilgang(@Valid @RequestBody hentTilgangRequest: HentTilgangRequest): Boolean {
-        val unleashContext = UnleashContext.builder()
-            .userId(authService.innloggetVeilederIdent)
-            .build()
-
         return try {
-            if (unleashService.isEnabled(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK, unleashContext)) {
-                authService.sjekkVeilederTilgangTilBruker(TilgangType.LESE, Fnr.of(hentTilgangRequest.brukerId.get()))
-                true
-            } else {
-                authService.sjekkTilgangTilBrukerOgEnhet(TilgangType.LESE, Fnr.of(hentTilgangRequest.brukerId.get()))
-                true
-            }
+            authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.LESE, Fnr.of(hentTilgangRequest.brukerId.get()))
+            true
         } catch (e: ResponseStatusException) {
             if (e.statusCode == HttpStatus.FORBIDDEN) {
                 return false

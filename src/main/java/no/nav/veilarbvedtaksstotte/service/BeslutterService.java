@@ -92,7 +92,7 @@ public class BeslutterService {
 
     public void bliBeslutter(long vedtakId) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
-        authService.sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
+        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
 
         String innloggetVeilederIdent = authService.getInnloggetVeilederIdent();
 
@@ -124,7 +124,7 @@ public class BeslutterService {
 
     public void setGodkjentAvBeslutter(long vedtakId) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
-        authService.sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
+        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
 
         String innloggetVeilederIdent = authService.getInnloggetVeilederIdent();
         if (!erBeslutterForVedtak(innloggetVeilederIdent, utkast)) {
@@ -145,7 +145,7 @@ public class BeslutterService {
 
     public void oppdaterBeslutterProsessStatus(long vedtakId) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
-        authService.sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
+        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
 
         String innloggetVeilederIdent = authService.getInnloggetVeilederIdent();
         BeslutterProsessStatus nyStatus;

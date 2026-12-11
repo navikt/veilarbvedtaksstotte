@@ -118,6 +118,15 @@ class SakStatistikkServiceTest : DatabaseTest() {
                 AktorId.of(TestData.TEST_AKTOR_ID_STRING)
             )
         ).thenReturn(AuthKontekst(TestData.TEST_FNR.get(), TestData.TEST_AKTOR_ID_STRING, TestData.TEST_OPPFOLGINGSENHET_ID))
+        whenever(authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_FNR)).thenReturn(
+            no.nav.common.utils.Pair.of(TestData.TEST_FNR, TestData.TEST_AKTOR_ID)
+        )
+        whenever(
+            authService.sjekkTilgangForLesingOgKvalitetssikring(
+                TilgangType.SKRIVE,
+                AktorId.of(TestData.TEST_AKTOR_ID_STRING)
+            )
+        ).thenReturn(no.nav.common.utils.Pair.of(TestData.TEST_FNR, TestData.TEST_AKTOR_ID))
         whenever(authService.getFnrOrThrow(TestData.TEST_AKTOR_ID_STRING)).thenReturn(TestData.TEST_FNR)
 
         whenever(aktorOppslagClient.hentFnr(AktorId.of(TestData.TEST_AKTOR_ID_STRING))).thenReturn(TestData.TEST_FNR)

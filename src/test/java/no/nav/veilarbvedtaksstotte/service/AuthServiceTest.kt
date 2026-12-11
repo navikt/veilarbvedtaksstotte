@@ -1,5 +1,7 @@
 package no.nav.veilarbvedtaksstotte.service
 
+import io.getunleash.DefaultUnleash
+import io.getunleash.UnleashContext
 import no.nav.common.auth.context.AuthContext
 import no.nav.common.auth.context.AuthContextHolderThreadLocal
 import no.nav.common.auth.context.UserRole
@@ -9,12 +11,14 @@ import no.nav.common.types.identer.AktorId
 import no.nav.common.types.identer.EnhetId
 import no.nav.common.utils.fn.UnsafeRunnable
 import no.nav.poao_tilgang.client.Decision
+import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilModiaPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilNavEnhetPolicyInput
 import no.nav.poao_tilgang.client.PoaoTilgangClient
 import no.nav.poao_tilgang.client.TilgangType
 import no.nav.poao_tilgang.client.api.ApiResult
 import no.nav.poao_tilgang.client.api.NetworkApiException
+import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
 import no.nav.veilarbvedtaksstotte.utils.TestData
 import no.nav.veilarbvedtaksstotte.utils.TestUtils.assertThrowsWithMessage
 import org.junit.jupiter.api.Assertions.*
@@ -31,8 +35,9 @@ class AuthServiceTest {
     var aktorOppslagClient = mock(AktorOppslagClient::class.java)
     var oppfolgingsenhetService = mock(OppfolgingsenhetService::class.java)
     var poaoTilgangClient = org.mockito.kotlin.mock<PoaoTilgangClient>()
+    var defaultUnleash = mock(DefaultUnleash::class.java)
     var authService =
-        AuthService(aktorOppslagClient, oppfolgingsenhetService, authContextHolder, poaoTilgangClient)
+        AuthService(aktorOppslagClient, oppfolgingsenhetService, authContextHolder, poaoTilgangClient, defaultUnleash)
 
     @BeforeEach
     fun setup() {
@@ -253,6 +258,45 @@ class AuthServiceTest {
 
         withContext(UserRole.INTERN) {
             val feil = assertThrows(ResponseStatusException::class.java) { authService.sjekkModiaGenerellTilgang() }
+            assertEquals(HttpStatus.FORBIDDEN, feil.statusCode)
+        }
+    }
+
+    @Test
+    fun `sjekkTilgangForLesingOgKvalitetssikring hopper over enhetssjekk når flagg er på`() {
+        whenever(defaultUnleash.isEnabled(org.mockito.kotlin.eq(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK), org.mockito.kotlin.any<UnleashContext>()))
+            .thenReturn(true)
+        whenever(poaoTilgangClient.evaluatePolicy(org.mockito.kotlin.any<NavAnsattTilgangTilEksternBrukerPolicyInput>()))
+            .thenReturn(ApiResult.success(Decision.Permit))
+
+        withContext(UserRole.INTERN) {
+            val fraFnr = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_FNR)
+            val fraAktorId = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_AKTOR_ID)
+
+            assertEquals(TestData.TEST_FNR, fraFnr.first)
+            assertEquals(TestData.TEST_AKTOR_ID, fraFnr.second)
+            assertEquals(TestData.TEST_FNR, fraAktorId.first)
+            assertEquals(TestData.TEST_AKTOR_ID, fraAktorId.second)
+        }
+
+        verifyNoInteractions(oppfolgingsenhetService)
+        org.mockito.kotlin.verify(poaoTilgangClient, never())
+            .evaluatePolicy(org.mockito.kotlin.isA<NavAnsattTilgangTilNavEnhetPolicyInput>())
+    }
+
+    @Test
+    fun `sjekkTilgangForLesingOgKvalitetssikring krever enhetstilgang når flagg er av`() {
+        whenever(defaultUnleash.isEnabled(org.mockito.kotlin.eq(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK), org.mockito.kotlin.any<UnleashContext>()))
+            .thenReturn(false)
+        whenever(poaoTilgangClient.evaluatePolicy(org.mockito.kotlin.any<NavAnsattTilgangTilEksternBrukerPolicyInput>()))
+            .thenReturn(ApiResult.success(Decision.Permit))
+        whenever(poaoTilgangClient.evaluatePolicy(org.mockito.kotlin.any<NavAnsattTilgangTilNavEnhetPolicyInput>()))
+            .thenReturn(ApiResult.success(Decision.Deny("Mangler enhet", "IKKE_TILGANG")))
+
+        withContext(UserRole.INTERN) {
+            val feil = assertThrows(ResponseStatusException::class.java) {
+                authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_FNR)
+            }
             assertEquals(HttpStatus.FORBIDDEN, feil.statusCode)
         }
     }

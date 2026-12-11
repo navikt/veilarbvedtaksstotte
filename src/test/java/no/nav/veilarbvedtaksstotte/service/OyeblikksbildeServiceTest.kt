@@ -251,7 +251,7 @@ internal class OyeblikksbildeServiceTest {
         val result = oyeblikksbildeService.hentCVOyeblikksbildeForVedtak(vedtakId)
         
         assertEquals(oyeblikksbilde, result)
-        verify(authService).sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(aktorId))
+        verify(authService).sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(aktorId))
     }
 
     @Test
@@ -288,7 +288,7 @@ internal class OyeblikksbildeServiceTest {
         val result = oyeblikksbildeService.hentArbeidssokerRegistretOyeblikksbildeForVedtak(vedtakId)
         
         assertEquals(oyeblikksbilde, result)
-        verify(authService).sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(aktorId))
+        verify(authService).sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(aktorId))
     }
 
     @Test
@@ -307,7 +307,7 @@ internal class OyeblikksbildeServiceTest {
         val result = oyeblikksbildeService.hentEgenvurderingOyeblikksbildeForVedtak(vedtakId)
         
         assertEquals(oyeblikksbilde, result)
-        verify(authService).sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(aktorId))
+        verify(authService).sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(aktorId))
     }
 
     @Test

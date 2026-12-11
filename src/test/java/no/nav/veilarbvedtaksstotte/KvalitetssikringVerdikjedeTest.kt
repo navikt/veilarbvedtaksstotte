@@ -5,8 +5,10 @@ import io.getunleash.UnleashContext
 import no.nav.common.auth.context.AuthContextHolder
 import no.nav.common.auth.context.AuthContextHolderThreadLocal
 import no.nav.common.auth.context.UserRole
+import no.nav.common.client.norg2.Enhet
 import no.nav.common.health.HealthCheckResult
 import no.nav.common.test.auth.AuthTestUtils.createAuthContext
+import no.nav.common.types.identer.EnhetId
 import no.nav.common.types.identer.NorskIdent
 import no.nav.common.utils.fn.UnsafeSupplier
 import no.nav.poao_tilgang.client.Decision
@@ -17,6 +19,9 @@ import no.nav.poao_tilgang.client.NavAnsattTilgangTilNavEnhetPolicyInput
 import no.nav.poao_tilgang.client.PoaoTilgangClient
 import no.nav.poao_tilgang.client.PolicyInput
 import no.nav.poao_tilgang.client.api.ApiResult
+import no.nav.veilarbvedtaksstotte.client.norg2.EnhetKontaktinformasjon
+import no.nav.veilarbvedtaksstotte.client.norg2.EnhetStedsadresse
+import no.nav.veilarbvedtaksstotte.client.norg2.Norg2Client
 import no.nav.veilarbvedtaksstotte.client.tilgangsmaskin.TilgangsmaskinClient
 import no.nav.veilarbvedtaksstotte.client.veilederogenhet.VeilarbveilederClient
 import no.nav.veilarbvedtaksstotte.client.veilederogenhet.dto.PortefoljeEnhet
@@ -104,6 +109,9 @@ class KvalitetssikringVerdikjedeTest {
     @MockitoBean
     lateinit var tilgangsmaskinClient: TilgangsmaskinClient
 
+    @MockitoBean
+    lateinit var norg2Client: Norg2Client
+
     private data class TestBruker(val ident: String, val navn: String, val oid: UUID)
 
     companion object {
@@ -134,7 +142,16 @@ class KvalitetssikringVerdikjedeTest {
     @BeforeEach
     fun setup() {
         DbTestUtils.cleanupDb(jdbcTemplate)
-        reset(unleash, poaoTilgangClient, veilarbveilederClient, tilgangsmaskinClient)
+        reset(unleash, poaoTilgangClient, veilarbveilederClient, tilgangsmaskinClient, norg2Client)
+
+        val veilederEnhet = Enhet().setEnhetNr(VEILEDER_ENHET).setNavn(TEST_OPPFOLGINGSENHET_NAVN)
+        whenever(norg2Client.checkHealth()).thenReturn(HealthCheckResult.healthy())
+        whenever(norg2Client.hentAktiveEnheter()).thenReturn(listOf(veilederEnhet))
+        whenever(norg2Client.hentEnhet(any())).thenReturn(veilederEnhet)
+        whenever(norg2Client.hentKontaktinfo(any())).thenReturn(
+            EnhetKontaktinformasjon(EnhetId.of(VEILEDER_ENHET), EnhetStedsadresse(null, null, null, null, null, null), "")
+        )
+        whenever(norg2Client.hentEnhetOrganisering(any())).thenReturn(emptyList())
 
         whenever(veilarbveilederClient.checkHealth()).thenReturn(HealthCheckResult.healthy())
         whenever(veilarbveilederClient.hentEnhetNavn(any())).thenAnswer { invocation ->
@@ -177,6 +194,25 @@ class KvalitetssikringVerdikjedeTest {
         konfigurerTilgangsmodell(nyTilgangsmodell = true, kvalitetssikrerHarTilgangTilBrukersEnhet = false)
 
         kjorFullVerdikjede(nyTilgangsmodell = true)
+    }
+
+    @Test
+    fun `ny tilgangsmodell avviser fortsatt opprettelse og overtakelse av utkast uten enhetstilgang`() {
+        konfigurerTilgangsmodell(nyTilgangsmodell = true, kvalitetssikrerHarTilgangTilBrukersEnhet = false)
+        val fnr = TEST_FNR.get()
+
+        som(KVALITETSSIKRER, post("/api/utkast").jsonBody("""{"fnr":"$fnr"}"""))
+            .andExpect(status().isForbidden)
+
+        som(VEILEDER, post("/api/utkast").jsonBody("""{"fnr":"$fnr"}"""))
+            .andExpect(status().isOk)
+        val opprettetUtkastJson = som(VEILEDER, post("/api/v2/hent-utkast").jsonBody("""{"fnr":"$fnr"}"""))
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+        val vedtakId = objectMapper.readTree(opprettetUtkastJson).get("id").asLong()
+
+        som(KVALITETSSIKRER, post("/api/utkast/$vedtakId/overta"))
+            .andExpect(status().isForbidden)
     }
 
     private fun kjorFullVerdikjede(nyTilgangsmodell: Boolean) {
@@ -238,11 +274,27 @@ class KvalitetssikringVerdikjedeTest {
                 .andExpect(content().string("true"))
         }
 
+        som(KVALITETSSIKRER, post("/api/v2/utkast/hent-harUtkast").jsonBody("""{"fnr":"$fnr"}"""))
+            .andExpect(status().isOk)
+            .andExpect(content().string("true"))
+
         som(KVALITETSSIKRER, post("/api/v2/hent-utkast").jsonBody("""{"fnr":"$fnr"}"""))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.id").value(vedtakId))
             .andExpect(jsonPath("$.innsatsgruppe").value("GRADERT_VARIG_TILPASSET_INNSATS"))
             .andExpect(jsonPath("$.begrunnelse").value(forsteBegrunnelse))
+
+        som(KVALITETSSIKRER, get("/api/utkast/$vedtakId/beslutterprosessStatus"))
+            .andExpect(status().isOk)
+
+        som(KVALITETSSIKRER, get("/api/utkast/$vedtakId/pdf"))
+            .andExpect(status().isOk)
+
+        som(KVALITETSSIKRER, post("/api/v2/vedtak/hent-fattet").jsonBody("""{"fnr":"$fnr"}"""))
+            .andExpect(status().isOk)
+
+        som(KVALITETSSIKRER, post("/api/v2/vedtak/hent-arena").jsonBody("""{"fnr":"$fnr"}"""))
+            .andExpect(status().isOk)
 
         som(KVALITETSSIKRER, get("/api/meldinger").queryParam("vedtakId", vedtakId.toString()))
             .andExpect(status().isOk)

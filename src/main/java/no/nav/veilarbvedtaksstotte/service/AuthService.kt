@@ -1,6 +1,8 @@
 package no.nav.veilarbvedtaksstotte.service
 
 import com.nimbusds.jwt.JWTClaimsSet
+import io.getunleash.DefaultUnleash
+import io.getunleash.UnleashContext
 import no.nav.common.auth.context.AuthContextHolder
 import no.nav.common.auth.context.UserRole
 import no.nav.common.client.aktoroppslag.AktorOppslagClient
@@ -10,6 +12,7 @@ import no.nav.common.utils.Pair
 import no.nav.poao_tilgang.client.*
 import no.nav.veilarbvedtaksstotte.domain.AuthKontekst
 import no.nav.veilarbvedtaksstotte.domain.vedtak.Vedtak
+import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -24,6 +27,7 @@ class AuthService(
     private val oppfolgingsenhetService: OppfolgingsenhetService,
     private val authContextHolder: AuthContextHolder,
     private val poaoTilgangClient: PoaoTilgangClient,
+    private val defaultUnleash: DefaultUnleash,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -65,6 +69,51 @@ class AuthService(
             fnrSupplier = { aktorOppslagClient.hentFnr(aktorId) },
             aktorIdSupplier = { aktorId }
         )
+    }
+
+    // Når MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK er på for innlogget veileder kreves kun brukertilgang
+    // (enkelttilgang/POAO), ikke tilgang til brukerens oppfølgingsenhet. Når flagget er av brukes gammel enhetssjekk.
+    fun sjekkTilgangForLesingOgKvalitetssikring(tilgangType: TilgangType, fnr: Fnr): Pair<Fnr, AktorId> {
+        return sjekkTilgangForLesingOgKvalitetssikring(
+            tilgangType = tilgangType,
+            fnrSupplier = { fnr },
+            aktorIdSupplier = { aktorOppslagClient.hentAktorId(fnr) }
+        )
+    }
+
+    fun sjekkTilgangForLesingOgKvalitetssikring(tilgangType: TilgangType, aktorId: AktorId): Pair<Fnr, AktorId> {
+        return sjekkTilgangForLesingOgKvalitetssikring(
+            tilgangType = tilgangType,
+            fnrSupplier = { aktorOppslagClient.hentFnr(aktorId) },
+            aktorIdSupplier = { aktorId }
+        )
+    }
+
+    private fun sjekkTilgangForLesingOgKvalitetssikring(
+        tilgangType: TilgangType,
+        fnrSupplier: Supplier<Fnr>,
+        aktorIdSupplier: Supplier<AktorId>,
+    ): Pair<Fnr, AktorId> {
+        sjekkInternBruker()
+
+        val unleashContext = UnleashContext.builder()
+            .userId(innloggetVeilederIdent)
+            .build()
+
+        return if (defaultUnleash.isEnabled(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK, unleashContext)) {
+            sjekkVeilederTilgangTilBruker(
+                tilgangType = tilgangType,
+                fnrSupplier = fnrSupplier,
+                aktorIdSupplier = aktorIdSupplier
+            )
+        } else {
+            val authKontekst = sjekkTilgangTilBrukerOgEnhet(
+                tilgangType = tilgangType,
+                fnrSupplier = fnrSupplier,
+                aktorIdSupplier = aktorIdSupplier
+            )
+            Pair.of(Fnr.of(authKontekst.fnr), AktorId.of(authKontekst.aktorId))
+        }
     }
 
     fun sjekkEksternbrukerTilgangTilBruker(fnr: Fnr) {
