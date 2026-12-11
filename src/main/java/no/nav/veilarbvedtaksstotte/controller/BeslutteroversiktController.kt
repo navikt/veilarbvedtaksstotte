@@ -119,8 +119,8 @@ class BeslutteroversiktController @Autowired constructor(
         summary = "Lagre enhetsvalg for kvalitetssikringsoversikten",
         description = """
                     Erstatter innlogget veileders lagrede enhetsvalg. Hver enhet må være et oppfølgingskontor fra
-                    ao-oppfolgingskontor eller ha utkast til kvalitetssikring. Enhet 2103 krever tilgang til
-                    kode 6-brukere.
+                    ao-oppfolgingskontor, ha utkast til kvalitetssikring, eller allerede være lagret som enhetsvalg
+                    for veilederen. Enhet 2103 krever tilgang til kode 6-brukere.
                     """,
         responses = [
             ApiResponse(responseCode = "200", content = [Content(schema = Schema(hidden = true))]),

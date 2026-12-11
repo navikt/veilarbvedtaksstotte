@@ -132,12 +132,10 @@ class BeslutteroversiktService(
             .toSortedSet(ETTER_ENHET_ID)
 
         val enheterMedUtkastIder = utkastEnheter
-            .map { it.enhetId }
             .filter { it !in ekskluderteEnheter && it !in valgteEnhetIder }
             .toSortedSet(ETTER_ENHET_ID)
 
         val alleEnhetIder = oppfolgingsenheter
-            .map { it.enhetId }
             .filter {
                 it !in ekskluderteEnheter &&
                         it !in valgteEnhetIder &&
@@ -160,8 +158,9 @@ class BeslutteroversiktService(
         )
     }
 
-    // NORG er fasit for enhetsnavn. Enheter som ikke er aktive, f.eks. nedlagte enheter i lagrede valg,
-    // slås opp enkeltvis. Mangler NORG enheten eller navnet, feiler kallet.
+    // NORG er fasit for enhetsnavn. Aktive enheter hentes i ett kall; inaktive eller nedlagte enheter,
+    // for eksempel tidligere lagrede valg etter en sammenslåing, slås opp enkeltvis via hentEnhet
+    // (/api/v1/enhet/{id}, uten statusfilter). Begge kallene caches i 12 timer i CachedNorg2Client.
     private fun hentEnhetsnavnFraNorg(enhetIder: Set<EnhetId>): Map<EnhetId, Enhetsnavn> {
         val aktiveEnheter = norg2Client.hentAktiveEnheter().associate { enhet ->
             val enhetNr = checkNotNull(enhet.enhetNr) { "Enhet fra NORG mangler enhetNr" }
@@ -185,17 +184,22 @@ class BeslutteroversiktService(
             throw ResponseStatusException(HttpStatus.FORBIDDEN, "Veileder mangler tilgang til enhet")
         }
 
-        val gyldigeEnhetIder = hentGyldigeEnhetIder()
-        if (enheter.any { it !in gyldigeEnhetIder }) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Enhet er ikke et gyldig enhetsvalg")
+        if (enheter.isNotEmpty()) {
+            val gyldigeEnhetIder = hentGyldigeEnhetIder(veilederIdent)
+            if (enheter.any { it !in gyldigeEnhetIder }) {
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Enhet er ikke et gyldig enhetsvalg")
+            }
         }
 
         beslutteroversiktEnhetsvalgRepository.lagreEnhetsvalg(veilederIdent, enheter.distinct())
     }
 
-    private fun hentGyldigeEnhetIder(): Set<EnhetId> = buildSet {
-        addAll(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter().map { it.enhetId })
-        addAll(beslutteroversiktRepository.hentEnheterMedUtkast().map { it.enhetId })
+    // Godtar enheter som finnes i minst én av listene fra GET: oppfølgingskontor, enheter med utkast,
+    // eller enheter veilederen allerede har lagret (f.eks. en enhet som er slått sammen og inaktivert).
+    private fun hentGyldigeEnhetIder(veilederIdent: NavIdent): Set<EnhetId> = buildSet {
+        addAll(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter())
+        addAll(beslutteroversiktRepository.hentEnheterMedUtkast())
+        addAll(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(veilederIdent).orEmpty())
     }
 
     private companion object {

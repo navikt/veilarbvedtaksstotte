@@ -12,6 +12,7 @@ data class EnhetMedNavn(
 ) {
     companion object {
         // Java kan ikke kalle konstruktører med value class-parametre.
+        // @JvmExposeBoxed kan eksponere en Java-vennlig konstruktør, men er fortsatt @ExperimentalStdlibApi i Kotlin 2.4.
         @JvmStatic
         fun of(enhetId: EnhetId, enhetNavn: String) = EnhetMedNavn(enhetId, Enhetsnavn(enhetNavn))
     }

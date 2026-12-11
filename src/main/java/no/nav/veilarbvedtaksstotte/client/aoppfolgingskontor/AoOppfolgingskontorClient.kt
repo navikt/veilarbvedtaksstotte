@@ -1,7 +1,7 @@
 package no.nav.veilarbvedtaksstotte.client.aoppfolgingskontor
 
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
+import no.nav.common.types.identer.EnhetId
 
 interface AoOppfolgingskontorClient {
-    fun hentAlleOppfolgingsenheter(): List<EnhetMedNavn>
+    fun hentAlleOppfolgingsenheter(): List<EnhetId>
 }

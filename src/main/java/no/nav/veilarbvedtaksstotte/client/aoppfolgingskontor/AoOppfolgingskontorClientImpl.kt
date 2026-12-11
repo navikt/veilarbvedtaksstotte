@@ -7,8 +7,6 @@ import no.nav.common.types.identer.EnhetId
 import no.nav.common.utils.AuthUtils.bearerToken
 import no.nav.common.utils.UrlUtils.joinPaths
 import no.nav.veilarbvedtaksstotte.config.CacheConfig
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.Enhetsnavn
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.springframework.cache.annotation.Cacheable
@@ -25,7 +23,7 @@ open class AoOppfolgingskontorClientImpl(
 
     // Tom liste caches ikke, slik at et tomt svar ikke blokkerer lagring av enhetsvalg i hele TTL-en.
     @Cacheable(CacheConfig.ALLE_OPPFOLGINGSENHETER_CACHE_NAME, unless = "#result.isEmpty()")
-    override fun hentAlleOppfolgingsenheter(): List<EnhetMedNavn> {
+    override fun hentAlleOppfolgingsenheter(): List<EnhetId> {
         val request = Request.Builder()
             .url(joinPaths(aoOppfolgingskontorUrl, "/graphql"))
             .header(HttpHeaders.AUTHORIZATION, bearerToken(tokenSupplier.get()))
@@ -42,11 +40,11 @@ open class AoOppfolgingskontorClientImpl(
     }
 
     companion object {
-        private const val ALLE_KONTOR_QUERY = "query { alleKontor { kontorId kontorNavn } }"
+        private const val ALLE_KONTOR_QUERY = "query { alleKontor { kontorId } }"
 
         // Eneste overgang fra rått GraphQL-svar til domenetyper. Alt som ikke kan bli en gyldig
-        // EnhetMedNavn, gir AoOppfolgingskontorFeil i stedet for en ufullstendig liste.
-        internal fun tolkAlleKontorRespons(json: String): List<EnhetMedNavn> {
+        // EnhetId, gir AoOppfolgingskontorFeil i stedet for en ufullstendig liste.
+        internal fun tolkAlleKontorRespons(json: String): List<EnhetId> {
             val respons = try {
                 JsonUtils.fromJson(json, AlleKontorRespons::class.java)
             } catch (e: RuntimeException) {
@@ -63,27 +61,24 @@ private data class AlleKontorRespons(
     val data: AlleKontorData? = null,
     val errors: List<GraphqlFeil> = emptyList(),
 ) {
-    fun tilEnheter(): List<EnhetMedNavn> = when {
+    fun tilEnheter(): List<EnhetId> = when {
         errors.isNotEmpty() ->
             throw AoOppfolgingskontorFeil("GraphQL-feil fra ao-oppfolgingskontor: ${errors.joinToString("; ") { it.message }}")
         data == null ->
             throw AoOppfolgingskontorFeil("Svar fra ao-oppfolgingskontor mangler data")
         else ->
-            data.alleKontor.map { it.tilEnhetMedNavn() }
+            data.alleKontor.map { it.tilEnhetId() }
     }
 }
 
 private data class AlleKontorData(val alleKontor: List<Kontor>)
 
-private data class Kontor(val kontorId: String, val kontorNavn: String) {
-    fun tilEnhetMedNavn(): EnhetMedNavn {
+private data class Kontor(val kontorId: String) {
+    fun tilEnhetId(): EnhetId {
         if (kontorId.isBlank()) {
             throw AoOppfolgingskontorFeil("Svar fra ao-oppfolgingskontor inneholder kontor uten kontorId")
         }
-        if (kontorNavn.isBlank()) {
-            throw AoOppfolgingskontorFeil("Svar fra ao-oppfolgingskontor inneholder kontor $kontorId uten navn")
-        }
-        return EnhetMedNavn(enhetId = EnhetId.of(kontorId), enhetNavn = Enhetsnavn(kontorNavn))
+        return EnhetId.of(kontorId)
     }
 }
 
