@@ -44,6 +44,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -432,32 +433,29 @@ public class BeslutteroversiktServiceTest {
     }
 
     @Test
-    public void hentEnhetsvalg__returnerer_disjunkte_sorterte_mengder_med_navn_fra_norg_uten_ekskluderte_enheter() {
-        EnhetMedNavn valgtMedUtkast = EnhetMedNavn.of(EnhetId.of("1234"), "Gammelt navn 1234");
-        EnhetMedNavn ikkeValgtMedUtkast = EnhetMedNavn.of(EnhetId.of("5678"), "Gammelt navn 5678");
-        EnhetMedNavn kunOppfolgingsenhet = EnhetMedNavn.of(EnhetId.of("4321"), "Gammelt navn 4321");
-        EnhetMedNavn kode6Enhet = EnhetMedNavn.of(EnhetId.of("2103"), "Nav Vikafossen");
-
+    public void hentEnhetsvalg__returnerer_disjunkte_sorterte_mengder_med_navn_fra_norg() {
         when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter())
-                .thenReturn(List.of(valgtMedUtkast, ikkeValgtMedUtkast, kunOppfolgingsenhet, kode6Enhet));
+                .thenReturn(List.of(EnhetId.of("1234"), EnhetId.of("5678"), EnhetId.of("4321"), EnhetId.of("2103")));
         when(beslutteroversiktRepository.hentEnheterMedUtkast())
-                .thenReturn(List.of(valgtMedUtkast, ikkeValgtMedUtkast, kode6Enhet));
+                .thenReturn(List.of(EnhetId.of("1234"), EnhetId.of("5678"), EnhetId.of("2103")));
         when(norg2Client.hentAktiveEnheter()).thenReturn(List.of(
                 new Enhet().setEnhetNr("1234").setNavn("Norg 1234"),
                 new Enhet().setEnhetNr("5678").setNavn("Norg 5678"),
-                new Enhet().setEnhetNr("4321").setNavn("Norg 4321")
+                new Enhet().setEnhetNr("4321").setNavn("Norg 4321"),
+                new Enhet().setEnhetNr("2103").setNavn("Nav Vikafossen")
         ));
         when(norg2Client.hentEnhet("9999"))
-                .thenReturn(new Enhet().setEnhetNr("9999").setNavn("Nav Nedlagt Fra Norg Enkeltkall"));
+                .thenReturn(new Enhet().setEnhetNr("9999").setNavn("Nav Nedlagt"));
         when(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(VEILEDER))
                 .thenReturn(List.of(EnhetId.of("9999"), EnhetId.of("2103"), EnhetId.of("1234")));
 
-        BeslutteroversiktEnhetsvalgResponse resultat = beslutteroversiktService.hentEnhetsvalg(VEILEDER, VIKAFOSSEN);
+        BeslutteroversiktEnhetsvalgResponse resultat = beslutteroversiktService.hentEnhetsvalg(VEILEDER, INGEN_EKSKLUDERTE_ENHETER);
 
         assertEquals(
                 List.of(
                         EnhetMedNavn.of(EnhetId.of("1234"), "Norg 1234"),
-                        EnhetMedNavn.of(EnhetId.of("9999"), "Nav Nedlagt Fra Norg Enkeltkall")
+                        EnhetMedNavn.of(EnhetId.of("2103"), "Nav Vikafossen"),
+                        EnhetMedNavn.of(EnhetId.of("9999"), "Nav Nedlagt")
                 ),
                 resultat.getValgteEnheter()
         );
@@ -467,40 +465,59 @@ public class BeslutteroversiktServiceTest {
     }
 
     @Test
-    public void lagreEnhetsvalg__fjerner_duplikater_og_godtar_enheter_fra_oppfolgingskontor_og_utkast() {
-        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of(
-                EnhetMedNavn.of(EnhetId.of("1234"), "Nav Eksempel")
+    public void hentEnhetsvalg__filtrerer_bort_ekskluderte_enheter() {
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter())
+                .thenReturn(List.of(EnhetId.of("1234"), EnhetId.of("5678"), EnhetId.of("4321"), EnhetId.of("2103")));
+        when(beslutteroversiktRepository.hentEnheterMedUtkast())
+                .thenReturn(List.of(EnhetId.of("1234"), EnhetId.of("5678"), EnhetId.of("2103")));
+        when(norg2Client.hentAktiveEnheter()).thenReturn(List.of(
+                new Enhet().setEnhetNr("1234").setNavn("Norg 1234"),
+                new Enhet().setEnhetNr("5678").setNavn("Norg 5678"),
+                new Enhet().setEnhetNr("4321").setNavn("Norg 4321"),
+                new Enhet().setEnhetNr("2103").setNavn("Nav Vikafossen")
         ));
-        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of(
-                EnhetMedNavn.of(EnhetId.of("4321"), "Nav Med Utkast")
-        ));
+        when(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(VEILEDER))
+                .thenReturn(List.of(EnhetId.of("2103"), EnhetId.of("1234")));
+
+        BeslutteroversiktEnhetsvalgResponse resultat = beslutteroversiktService.hentEnhetsvalg(VEILEDER, VIKAFOSSEN);
+
+        assertEquals(List.of(EnhetMedNavn.of(EnhetId.of("1234"), "Norg 1234")), resultat.getValgteEnheter());
+        assertEquals(List.of(EnhetMedNavn.of(EnhetId.of("5678"), "Norg 5678")), resultat.getEnheterMedUtkast());
+        assertEquals(List.of(EnhetMedNavn.of(EnhetId.of("4321"), "Norg 4321")), resultat.getAlleEnheter());
+    }
+
+    @Test
+    public void lagreEnhetsvalg__fjerner_duplikater_og_godtar_oppfolgingskontor_utkast_og_lagrede_enheter() {
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of(EnhetId.of("1234")));
+        when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of(EnhetId.of("4321")));
+        when(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(VEILEDER)).thenReturn(List.of(EnhetId.of("9999")));
 
         beslutteroversiktService.lagreEnhetsvalg(VEILEDER, List.of(
                 EnhetId.of("1234"),
                 EnhetId.of("4321"),
+                EnhetId.of("9999"),
                 EnhetId.of("1234")
         ), INGEN_EKSKLUDERTE_ENHETER);
 
         verify(beslutteroversiktEnhetsvalgRepository).lagreEnhetsvalg(
                 VEILEDER,
-                List.of(EnhetId.of("1234"), EnhetId.of("4321"))
+                List.of(EnhetId.of("1234"), EnhetId.of("4321"), EnhetId.of("9999"))
         );
         verifyNoInteractions(authService);
     }
 
     @Test
     public void lagreEnhetsvalg__gir_400_ved_ukjent_oppfolgingskontor() {
-        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of(
-                EnhetMedNavn.of(EnhetId.of("1234"), "Nav Eksempel")
-        ));
+        when(aoOppfolgingskontorClient.hentAlleOppfolgingsenheter()).thenReturn(List.of(EnhetId.of("1234")));
         when(beslutteroversiktRepository.hentEnheterMedUtkast()).thenReturn(List.of());
+        when(beslutteroversiktEnhetsvalgRepository.hentEnhetsvalg(VEILEDER)).thenReturn(List.of());
         List<EnhetId> enheter = List.of(EnhetId.of("9999"));
 
         ResponseStatusException feil = assertThrows(ResponseStatusException.class,
                 () -> beslutteroversiktService.lagreEnhetsvalg(VEILEDER, enheter, INGEN_EKSKLUDERTE_ENHETER));
 
         assertEquals(HttpStatus.BAD_REQUEST, feil.getStatusCode());
-        verifyNoInteractions(beslutteroversiktEnhetsvalgRepository);
+        verify(beslutteroversiktEnhetsvalgRepository, never()).lagreEnhetsvalg(any(), any());
     }
 
     @Test
