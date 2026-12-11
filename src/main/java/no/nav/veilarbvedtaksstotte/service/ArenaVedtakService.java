@@ -33,7 +33,7 @@ public class ArenaVedtakService {
     }
 
     public List<ArkivertVedtak> hentVedtakFraArena(Fnr fnr) {
-        authService.sjekkTilgangTilBrukerOgEnhet(TilgangType.SKRIVE, fnr);
+        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, fnr);
         return hentArkiverteVedtakFraArena(fnr);
     }
 

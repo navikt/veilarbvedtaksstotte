@@ -11,7 +11,6 @@ import no.nav.common.types.identer.Fnr;
 import no.nav.common.types.identer.NorskIdent;
 import no.nav.veilarbvedtaksstotte.client.aoppfolgingskontor.AoOppfolgingskontorClient;
 import no.nav.veilarbvedtaksstotte.client.arbeidssoekerregisteret.ArbeidssoekerregisteretApiOppslagV2Client;
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn;
 import no.nav.veilarbvedtaksstotte.client.arbeidssoekerregisteret.EgenvurderingDialogResponse;
 import no.nav.veilarbvedtaksstotte.client.arbeidssoekerregisteret.EgenvurderingDialogTjenesteClient;
 import no.nav.veilarbvedtaksstotte.client.arbeidssoekerregisteret.model.AggregertPeriode;
@@ -587,7 +586,7 @@ public class ClientTestConfig {
 
     @Bean
     public AoOppfolgingskontorClient aoOppfolgingskontorClient() {
-        return () -> List.of(EnhetMedNavn.of(EnhetId.of(TEST_OPPFOLGINGSENHET_ID), TEST_OPPFOLGINGSENHET_NAVN));
+        return () -> List.of(EnhetId.of(TEST_OPPFOLGINGSENHET_ID));
     }
 
 }
