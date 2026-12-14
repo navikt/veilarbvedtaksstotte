@@ -1,6 +1,9 @@
 name: Bygg og deploy til dev-gcp
 on:
   workflow_dispatch:
+concurrency:
+  group: deploy-application
+  queue: max
 env:
   PRINT_PAYLOAD: true
 jobs:
