@@ -98,7 +98,7 @@ jobs:
 
       - name: Deploy to dev-gcp
         if: steps.base.outputs.image_ref != ''
-        uses: nais/deploy/actions/deploy@d003bddf74ce5b96fa3056ae60bd4b9b3bbc89ef # v3
+        uses: nais/deploy/actions/deploy@427e29c94d911626a023a76f402f6dcae1f840b7 # v3
         env:
           CLUSTER: dev-gcp
           RESOURCE: .nais/application/application-config-dev.yaml
@@ -107,7 +107,7 @@ jobs:
 
       - name: Deploy to prod-gcp
         if: steps.base.outputs.image_ref != ''
-        uses: nais/deploy/actions/deploy@d003bddf74ce5b96fa3056ae60bd4b9b3bbc89ef # v3
+        uses: nais/deploy/actions/deploy@427e29c94d911626a023a76f402f6dcae1f840b7 # v3
         env:
           CLUSTER: prod-gcp
           RESOURCE: .nais/application/application-config-prod.yaml
