@@ -8,9 +8,9 @@ import no.nav.common.auth.context.UserRole
 import no.nav.common.client.aktoroppslag.AktorOppslagClient
 import no.nav.common.types.identer.AktorId
 import no.nav.common.types.identer.Fnr
-import no.nav.common.utils.Pair
 import no.nav.poao_tilgang.client.*
 import no.nav.veilarbvedtaksstotte.domain.AuthKontekst
+import no.nav.veilarbvedtaksstotte.domain.TilgangInnvilgetMedBrukerdata
 import no.nav.veilarbvedtaksstotte.domain.vedtak.Vedtak
 import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
 import org.slf4j.LoggerFactory
@@ -71,29 +71,30 @@ class AuthService(
         )
     }
 
-    // Når MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK er på for innlogget veileder kreves kun brukertilgang
-    // (enkelttilgang/POAO), ikke tilgang til brukerens oppfølgingsenhet. Når flagget er av brukes gammel enhetssjekk.
-    fun sjekkTilgangForLesingOgKvalitetssikring(tilgangType: TilgangType, fnr: Fnr): Pair<Fnr, AktorId> {
-        return sjekkTilgangForLesingOgKvalitetssikring(
+    // Når MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK er på sjekkes kun tilgang til brukeren
+    // (NavAnsattTilgangTilEksternBrukerPolicyInput i poao-tilgang), ikke tilgang til brukerens oppfølgingsenhet.
+    // Når flagget er av sjekkes både bruker- og enhetstilgang.
+    fun sjekkTilgangTilBrukerEllerBrukerOgEnhet(tilgangType: TilgangType, fnr: Fnr): TilgangInnvilgetMedBrukerdata {
+        return sjekkTilgangTilBrukerEllerBrukerOgEnhet(
             tilgangType = tilgangType,
             fnrSupplier = { fnr },
             aktorIdSupplier = { aktorOppslagClient.hentAktorId(fnr) }
         )
     }
 
-    fun sjekkTilgangForLesingOgKvalitetssikring(tilgangType: TilgangType, aktorId: AktorId): Pair<Fnr, AktorId> {
-        return sjekkTilgangForLesingOgKvalitetssikring(
+    fun sjekkTilgangTilBrukerEllerBrukerOgEnhet(tilgangType: TilgangType, aktorId: AktorId): TilgangInnvilgetMedBrukerdata {
+        return sjekkTilgangTilBrukerEllerBrukerOgEnhet(
             tilgangType = tilgangType,
             fnrSupplier = { aktorOppslagClient.hentFnr(aktorId) },
             aktorIdSupplier = { aktorId }
         )
     }
 
-    private fun sjekkTilgangForLesingOgKvalitetssikring(
+    private fun sjekkTilgangTilBrukerEllerBrukerOgEnhet(
         tilgangType: TilgangType,
         fnrSupplier: Supplier<Fnr>,
         aktorIdSupplier: Supplier<AktorId>,
-    ): Pair<Fnr, AktorId> {
+    ): TilgangInnvilgetMedBrukerdata {
         sjekkInternBruker()
 
         val unleashContext = UnleashContext.builder()
@@ -112,7 +113,7 @@ class AuthService(
                 fnrSupplier = fnrSupplier,
                 aktorIdSupplier = aktorIdSupplier
             )
-            Pair.of(Fnr.of(authKontekst.fnr), AktorId.of(authKontekst.aktorId))
+            TilgangInnvilgetMedBrukerdata(fnr = Fnr.of(authKontekst.fnr), aktorId = AktorId.of(authKontekst.aktorId))
         }
     }
 
@@ -132,7 +133,7 @@ class AuthService(
         tilgangType: TilgangType,
         fnrSupplier: Supplier<Fnr>,
         aktorIdSupplier: Supplier<AktorId>
-    ): Pair<Fnr, AktorId> {
+    ): TilgangInnvilgetMedBrukerdata {
         sjekkInternBruker()
         val fnr = fnrSupplier.get()
         val aktorId = aktorIdSupplier.get()
@@ -147,7 +148,7 @@ class AuthService(
             throw ResponseStatusException(HttpStatus.FORBIDDEN)
         }
 
-        return Pair.of(fnr, aktorId)
+        return TilgangInnvilgetMedBrukerdata(fnr = fnr, aktorId = aktorId)
     }
 
     private fun sjekkTilgangTilBrukerOgEnhet(
@@ -155,15 +156,17 @@ class AuthService(
         fnrSupplier: Supplier<Fnr>,
         aktorIdSupplier: Supplier<AktorId>
     ): AuthKontekst {
-        val fnrAktorIdPair = sjekkVeilederTilgangTilBruker(
+        val brukerdata = sjekkVeilederTilgangTilBruker(
             tilgangType = tilgangType,
             fnrSupplier = fnrSupplier,
             aktorIdSupplier = aktorIdSupplier
         )
-        val fnr = fnrAktorIdPair.first
-        val aktorId = fnrAktorIdPair.second
-        val enhet = sjekkTilgangTilEnhet(fnr.get())
-        return AuthKontekst(fnr = fnr.get(), aktorId = aktorId.get(), oppfolgingsenhet = enhet)
+        val enhet = sjekkTilgangTilEnhet(brukerdata.fnr.get())
+        return AuthKontekst(
+            fnr = brukerdata.fnr.get(),
+            aktorId = brukerdata.aktorId.get(),
+            oppfolgingsenhet = enhet
+        )
     }
 
     val innloggetVeilederIdent: String

@@ -44,7 +44,7 @@ public class MeldingService {
 
     public void opprettBrukerDialogMelding(long vedtakId, String melding) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
-        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
+        authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
 
         String innloggetVeilederIdent = authService.getInnloggetVeilederIdent();
         meldingRepository.opprettDialogMelding(utkast.getId(), innloggetVeilederIdent, melding);
@@ -58,7 +58,7 @@ public class MeldingService {
 
     public List<? extends MeldingDTO> hentMeldinger(long vedtakId) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
-        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
+        authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
 
         List<DialogMeldingDTO> dialogMeldinger = hentDialogMeldinger(utkast.getId());
         List<SystemMeldingDTO> systemMeldinger = hentSystemMeldinger(utkast.getId());

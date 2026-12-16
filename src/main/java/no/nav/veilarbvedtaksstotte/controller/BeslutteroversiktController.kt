@@ -94,7 +94,7 @@ class BeslutteroversiktController @Autowired constructor(
                       KLAR_TIL_VEILEDER som ikke er valgt.
                     * alleEnheter: øvrige oppfølgingskontor fra ao-oppfolgingskontor.
                     
-                    Enhetsnavn hentes fra NORG. Enhet 2103 vises bare ved tilgang til kode 6-brukere.
+                    Enhetsnavn hentes fra NORG. Enhet 2103 vises bare ved tilgang til 0000-GA-Strengt_Fortrolig_Adresse.
                     """,
         responses = [
             ApiResponse(
@@ -120,7 +120,7 @@ class BeslutteroversiktController @Autowired constructor(
         description = """
                     Erstatter innlogget veileders lagrede enhetsvalg. Hver enhet må være et oppfølgingskontor fra
                     ao-oppfolgingskontor, ha utkast til kvalitetssikring, eller allerede være lagret som enhetsvalg
-                    for veilederen. Enhet 2103 krever tilgang til kode 6-brukere.
+                    for veilederen. Enhet 2103 krever tilgang til 0000-GA-Strengt_Fortrolig_Adresse.
                     """,
         responses = [
             ApiResponse(responseCode = "200", content = [Content(schema = Schema(hidden = true))]),

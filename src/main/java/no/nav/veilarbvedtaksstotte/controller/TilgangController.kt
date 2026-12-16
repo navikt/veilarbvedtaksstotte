@@ -33,7 +33,7 @@ class TilgangController(
     @PostMapping("/hent-tilgang")
     fun hentVeilederTilgang(@Valid @RequestBody hentTilgangRequest: HentTilgangRequest): Boolean {
         return try {
-            authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.LESE, Fnr.of(hentTilgangRequest.brukerId.get()))
+            authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.LESE, Fnr.of(hentTilgangRequest.brukerId.get()))
             true
         } catch (e: ResponseStatusException) {
             if (e.statusCode == HttpStatus.FORBIDDEN) {

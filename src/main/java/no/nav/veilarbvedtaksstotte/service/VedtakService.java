@@ -167,12 +167,12 @@ public class VedtakService {
 
     public BeslutterProsessStatus hentBeslutterprosessStatus(long vedtakId) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
-        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
+        authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId()));
         return utkast.getBeslutterProsessStatus();
     }
 
     public Vedtak hentUtkast(Fnr fnr) {
-        String aktorId = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, fnr).getSecond().get();
+        String aktorId = authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, fnr).getAktorId().get();
         Vedtak utkast = vedtaksstotteRepository.hentUtkast(aktorId);
 
         if (utkast == null) {
@@ -280,7 +280,7 @@ public class VedtakService {
     }
 
     public List<Vedtak> hentFattedeVedtak(Fnr fnr) {
-        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, fnr);
+        authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, fnr);
         BrukerIdenter brukerIdenter = aktorOppslagClient.hentIdenter(fnr);
         List<Vedtak> vedtak = vedtaksstotteRepository.hentFattedeVedtakInkludertSlettede(BrukerIdenterUtilKt.alleIdenterListe(brukerIdenter));
 
@@ -304,7 +304,7 @@ public class VedtakService {
     public byte[] produserDokumentUtkast(long vedtakId) {
         Vedtak utkast = vedtaksstotteRepository.hentUtkastEllerFeil(vedtakId);
 
-        Fnr fnr = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId())).getFirst();
+        Fnr fnr = authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(utkast.getAktorId())).getFnr();
 
         flettInnKilder(utkast);
 
@@ -316,7 +316,7 @@ public class VedtakService {
         if (vedtak == null || !SENDT.equals(vedtak.getVedtakStatus())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Fant ikke fattet vedtak");
         }
-        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(vedtak.getAktorId()));
+        authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(vedtak.getAktorId()));
         return safClient.hentVedtakPdf(vedtak.getJournalpostId(), vedtak.getDokumentInfoId());
     }
 
@@ -325,7 +325,7 @@ public class VedtakService {
         if (vedtak == null || !SENDT.equals(vedtak.getVedtakStatus())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Fant ikke fattet vedtak");
         }
-        authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, AktorId.of(vedtak.getAktorId()));
+        authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, AktorId.of(vedtak.getAktorId()));
         return safClient.hentVedtakPdf(vedtak.getJournalpostId(), dokumentInfoId);
     }
 
@@ -335,7 +335,7 @@ public class VedtakService {
     }
 
     public boolean harUtkast(Fnr fnr) {
-        String aktorId = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, fnr).getSecond().get();
+        String aktorId = authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, fnr).getAktorId().get();
         return vedtaksstotteRepository.hentUtkast(aktorId) != null;
     }
 

@@ -263,20 +263,20 @@ class AuthServiceTest {
     }
 
     @Test
-    fun `sjekkTilgangForLesingOgKvalitetssikring hopper over enhetssjekk når flagg er på`() {
+    fun `sjekkTilgangTilBrukerEllerBrukerOgEnhet hopper over enhetssjekk når flagg er på`() {
         whenever(defaultUnleash.isEnabled(org.mockito.kotlin.eq(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK), org.mockito.kotlin.any<UnleashContext>()))
             .thenReturn(true)
         whenever(poaoTilgangClient.evaluatePolicy(org.mockito.kotlin.any<NavAnsattTilgangTilEksternBrukerPolicyInput>()))
             .thenReturn(ApiResult.success(Decision.Permit))
 
         withContext(UserRole.INTERN) {
-            val fraFnr = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_FNR)
-            val fraAktorId = authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_AKTOR_ID)
+            val fraFnr = authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, TestData.TEST_FNR)
+            val fraAktorId = authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, TestData.TEST_AKTOR_ID)
 
-            assertEquals(TestData.TEST_FNR, fraFnr.first)
-            assertEquals(TestData.TEST_AKTOR_ID, fraFnr.second)
-            assertEquals(TestData.TEST_FNR, fraAktorId.first)
-            assertEquals(TestData.TEST_AKTOR_ID, fraAktorId.second)
+            assertEquals(TestData.TEST_FNR, fraFnr.fnr)
+            assertEquals(TestData.TEST_AKTOR_ID, fraFnr.aktorId)
+            assertEquals(TestData.TEST_FNR, fraAktorId.fnr)
+            assertEquals(TestData.TEST_AKTOR_ID, fraAktorId.aktorId)
         }
 
         verifyNoInteractions(oppfolgingsenhetService)
@@ -285,7 +285,7 @@ class AuthServiceTest {
     }
 
     @Test
-    fun `sjekkTilgangForLesingOgKvalitetssikring krever enhetstilgang når flagg er av`() {
+    fun `sjekkTilgangTilBrukerEllerBrukerOgEnhet krever enhetstilgang når flagg er av`() {
         whenever(defaultUnleash.isEnabled(org.mockito.kotlin.eq(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK), org.mockito.kotlin.any<UnleashContext>()))
             .thenReturn(false)
         whenever(poaoTilgangClient.evaluatePolicy(org.mockito.kotlin.any<NavAnsattTilgangTilEksternBrukerPolicyInput>()))
@@ -295,7 +295,7 @@ class AuthServiceTest {
 
         withContext(UserRole.INTERN) {
             val feil = assertThrows(ResponseStatusException::class.java) {
-                authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_FNR)
+                authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, TestData.TEST_FNR)
             }
             assertEquals(HttpStatus.FORBIDDEN, feil.statusCode)
         }

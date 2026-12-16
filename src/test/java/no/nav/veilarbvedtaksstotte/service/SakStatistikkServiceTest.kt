@@ -18,6 +18,7 @@ import no.nav.veilarbvedtaksstotte.client.veilarboppfolging.dto.SakDTO
 import no.nav.veilarbvedtaksstotte.config.EnvironmentProperties
 import no.nav.veilarbvedtaksstotte.controller.dto.OppdaterUtkastDTO
 import no.nav.veilarbvedtaksstotte.domain.AuthKontekst
+import no.nav.veilarbvedtaksstotte.domain.TilgangInnvilgetMedBrukerdata
 import no.nav.veilarbvedtaksstotte.domain.VedtakOpplysningKilder
 import no.nav.veilarbvedtaksstotte.domain.statistikk.BehandlingMetode
 import no.nav.veilarbvedtaksstotte.domain.statistikk.BehandlingResultat
@@ -118,15 +119,15 @@ class SakStatistikkServiceTest : DatabaseTest() {
                 AktorId.of(TestData.TEST_AKTOR_ID_STRING)
             )
         ).thenReturn(AuthKontekst(TestData.TEST_FNR.get(), TestData.TEST_AKTOR_ID_STRING, TestData.TEST_OPPFOLGINGSENHET_ID))
-        whenever(authService.sjekkTilgangForLesingOgKvalitetssikring(TilgangType.SKRIVE, TestData.TEST_FNR)).thenReturn(
-            no.nav.common.utils.Pair.of(TestData.TEST_FNR, TestData.TEST_AKTOR_ID)
+        whenever(authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(TilgangType.SKRIVE, TestData.TEST_FNR)).thenReturn(
+            TilgangInnvilgetMedBrukerdata(TestData.TEST_FNR, TestData.TEST_AKTOR_ID)
         )
         whenever(
-            authService.sjekkTilgangForLesingOgKvalitetssikring(
+            authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(
                 TilgangType.SKRIVE,
                 AktorId.of(TestData.TEST_AKTOR_ID_STRING)
             )
-        ).thenReturn(no.nav.common.utils.Pair.of(TestData.TEST_FNR, TestData.TEST_AKTOR_ID))
+        ).thenReturn(TilgangInnvilgetMedBrukerdata(TestData.TEST_FNR, TestData.TEST_AKTOR_ID))
         whenever(authService.getFnrOrThrow(TestData.TEST_AKTOR_ID_STRING)).thenReturn(TestData.TEST_FNR)
 
         whenever(aktorOppslagClient.hentFnr(AktorId.of(TestData.TEST_AKTOR_ID_STRING))).thenReturn(TestData.TEST_FNR)
