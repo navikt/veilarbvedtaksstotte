@@ -229,22 +229,15 @@ public class BeslutteroversiktRepository {
         return Optional.of(new SqlWithParameters(sqlStr, List.of(parameters.toArray())));
     }
 
-    public @NonNull List<@NonNull EnhetMedNavn> hentEnheterMedUtkast() {
+    public @NonNull List<@NonNull EnhetId> hentEnheterMedUtkast() {
         String sql = format(
-                "WITH ENHETER_MED_SISTE_VEDTAK AS (" +
-                        "SELECT DISTINCT ON (%s) %s, %s FROM %s WHERE %s IN " +
+                "SELECT DISTINCT %s FROM %s WHERE %s IN " +
                         "(?::BESLUTTER_OVERSIKT_STATUS_TYPE, ?::BESLUTTER_OVERSIKT_STATUS_TYPE, ?::BESLUTTER_OVERSIKT_STATUS_TYPE) " +
-                        "ORDER BY %s, %s DESC, %s DESC) " +
-                        "SELECT %s, %s FROM ENHETER_MED_SISTE_VEDTAK ORDER BY %s",
-                BRUKER_OPPFOLGINGSENHET_ID,
-                BRUKER_OPPFOLGINGSENHET_ID, BRUKER_OPPFOLGINGSENHET_NAVN, BESLUTTEROVERSIKT_BRUKER_TABLE, STATUS,
-                BRUKER_OPPFOLGINGSENHET_ID, VEDTAK_STARTET, ID,
-                BRUKER_OPPFOLGINGSENHET_ID, BRUKER_OPPFOLGINGSENHET_NAVN, BRUKER_OPPFOLGINGSENHET_ID
+                        "ORDER BY %s",
+                BRUKER_OPPFOLGINGSENHET_ID, BESLUTTEROVERSIKT_BRUKER_TABLE, STATUS, BRUKER_OPPFOLGINGSENHET_ID
         );
 
-        return db.query(sql, (rs, rowNum) -> EnhetMedNavn.of(
-                        EnhetId.of(rs.getString(BRUKER_OPPFOLGINGSENHET_ID)),
-                        rs.getString(BRUKER_OPPFOLGINGSENHET_NAVN)),
+        return db.query(sql, (rs, rowNum) -> EnhetId.of(rs.getString(BRUKER_OPPFOLGINGSENHET_ID)),
                 getName(BeslutteroversiktStatus.TRENGER_BESLUTTER),
                 getName(BeslutteroversiktStatus.KLAR_TIL_BESLUTTER),
                 getName(BeslutteroversiktStatus.KLAR_TIL_VEILEDER));

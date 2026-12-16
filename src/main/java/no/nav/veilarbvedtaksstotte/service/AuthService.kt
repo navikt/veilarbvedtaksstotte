@@ -1,15 +1,18 @@
 package no.nav.veilarbvedtaksstotte.service
 
 import com.nimbusds.jwt.JWTClaimsSet
+import io.getunleash.DefaultUnleash
+import io.getunleash.UnleashContext
 import no.nav.common.auth.context.AuthContextHolder
 import no.nav.common.auth.context.UserRole
 import no.nav.common.client.aktoroppslag.AktorOppslagClient
 import no.nav.common.types.identer.AktorId
 import no.nav.common.types.identer.Fnr
-import no.nav.common.utils.Pair
 import no.nav.poao_tilgang.client.*
 import no.nav.veilarbvedtaksstotte.domain.AuthKontekst
+import no.nav.veilarbvedtaksstotte.domain.TilgangInnvilgetMedBrukerdata
 import no.nav.veilarbvedtaksstotte.domain.vedtak.Vedtak
+import no.nav.veilarbvedtaksstotte.utils.MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -24,6 +27,7 @@ class AuthService(
     private val oppfolgingsenhetService: OppfolgingsenhetService,
     private val authContextHolder: AuthContextHolder,
     private val poaoTilgangClient: PoaoTilgangClient,
+    private val defaultUnleash: DefaultUnleash,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -67,6 +71,52 @@ class AuthService(
         )
     }
 
+    // Når MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK er på sjekkes kun tilgang til brukeren
+    // (NavAnsattTilgangTilEksternBrukerPolicyInput i poao-tilgang), ikke tilgang til brukerens oppfølgingsenhet.
+    // Når flagget er av sjekkes både bruker- og enhetstilgang.
+    fun sjekkTilgangTilBrukerEllerBrukerOgEnhet(tilgangType: TilgangType, fnr: Fnr): TilgangInnvilgetMedBrukerdata {
+        return sjekkTilgangTilBrukerEllerBrukerOgEnhet(
+            tilgangType = tilgangType,
+            fnrSupplier = { fnr },
+            aktorIdSupplier = { aktorOppslagClient.hentAktorId(fnr) }
+        )
+    }
+
+    fun sjekkTilgangTilBrukerEllerBrukerOgEnhet(tilgangType: TilgangType, aktorId: AktorId): TilgangInnvilgetMedBrukerdata {
+        return sjekkTilgangTilBrukerEllerBrukerOgEnhet(
+            tilgangType = tilgangType,
+            fnrSupplier = { aktorOppslagClient.hentFnr(aktorId) },
+            aktorIdSupplier = { aktorId }
+        )
+    }
+
+    private fun sjekkTilgangTilBrukerEllerBrukerOgEnhet(
+        tilgangType: TilgangType,
+        fnrSupplier: Supplier<Fnr>,
+        aktorIdSupplier: Supplier<AktorId>,
+    ): TilgangInnvilgetMedBrukerdata {
+        sjekkInternBruker()
+
+        val unleashContext = UnleashContext.builder()
+            .userId(innloggetVeilederIdent)
+            .build()
+
+        return if (defaultUnleash.isEnabled(MODIA_KVALITETSSIKRING_OPPFOLGINGSVEDTAK, unleashContext)) {
+            sjekkVeilederTilgangTilBruker(
+                tilgangType = tilgangType,
+                fnrSupplier = fnrSupplier,
+                aktorIdSupplier = aktorIdSupplier
+            )
+        } else {
+            val authKontekst = sjekkTilgangTilBrukerOgEnhet(
+                tilgangType = tilgangType,
+                fnrSupplier = fnrSupplier,
+                aktorIdSupplier = aktorIdSupplier
+            )
+            TilgangInnvilgetMedBrukerdata(fnr = Fnr.of(authKontekst.fnr), aktorId = AktorId.of(authKontekst.aktorId))
+        }
+    }
+
     fun sjekkEksternbrukerTilgangTilBruker(fnr: Fnr) {
         harSikkerhetsNivaa4()
         val desicion = poaoTilgangClient.evaluatePolicy(
@@ -83,7 +133,7 @@ class AuthService(
         tilgangType: TilgangType,
         fnrSupplier: Supplier<Fnr>,
         aktorIdSupplier: Supplier<AktorId>
-    ): Pair<Fnr, AktorId> {
+    ): TilgangInnvilgetMedBrukerdata {
         sjekkInternBruker()
         val fnr = fnrSupplier.get()
         val aktorId = aktorIdSupplier.get()
@@ -98,7 +148,7 @@ class AuthService(
             throw ResponseStatusException(HttpStatus.FORBIDDEN)
         }
 
-        return Pair.of(fnr, aktorId)
+        return TilgangInnvilgetMedBrukerdata(fnr = fnr, aktorId = aktorId)
     }
 
     private fun sjekkTilgangTilBrukerOgEnhet(
@@ -106,15 +156,17 @@ class AuthService(
         fnrSupplier: Supplier<Fnr>,
         aktorIdSupplier: Supplier<AktorId>
     ): AuthKontekst {
-        val fnrAktorIdPair = sjekkVeilederTilgangTilBruker(
+        val brukerdata = sjekkVeilederTilgangTilBruker(
             tilgangType = tilgangType,
             fnrSupplier = fnrSupplier,
             aktorIdSupplier = aktorIdSupplier
         )
-        val fnr = fnrAktorIdPair.first
-        val aktorId = fnrAktorIdPair.second
-        val enhet = sjekkTilgangTilEnhet(fnr.get())
-        return AuthKontekst(fnr = fnr.get(), aktorId = aktorId.get(), oppfolgingsenhet = enhet)
+        val enhet = sjekkTilgangTilEnhet(brukerdata.fnr.get())
+        return AuthKontekst(
+            fnr = brukerdata.fnr.get(),
+            aktorId = brukerdata.aktorId.get(),
+            oppfolgingsenhet = enhet
+        )
     }
 
     val innloggetVeilederIdent: String

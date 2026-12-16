@@ -13,19 +13,15 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo
 import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import no.nav.common.types.identer.EnhetId
 import no.nav.veilarbvedtaksstotte.config.CacheConfig
-import no.nav.veilarbvedtaksstotte.domain.beslutteroversikt.EnhetMedNavn
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.cache.CacheManager
-import org.springframework.cache.annotation.EnableCaching
-import org.springframework.cache.concurrent.ConcurrentMapCache
-import org.springframework.cache.support.SimpleCacheManager
-import org.springframework.context.annotation.AnnotationConfigApplicationContext
-import org.springframework.context.annotation.Bean
+import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.http.HttpHeaders
 
 @WireMockTest
@@ -43,9 +39,9 @@ class AoOppfolgingskontorClientImplTest {
 
     @Test
     fun `hentAlleOppfolgingsenheter sender graphql-query og tolker kontorer`() {
-        stubAlleKontor("""{ "data": { "alleKontor": [ { "kontorId": "0101", "kontorNavn": "Nav Halden" } ] } }""")
+        stubAlleKontor("""{ "data": { "alleKontor": [ { "kontorId": "0101" } ] } }""")
 
-        assertEquals(listOf(EnhetMedNavn.of(EnhetId.of("0101"), "Nav Halden")), client.hentAlleOppfolgingsenheter())
+        assertEquals(listOf(EnhetId.of("0101")), client.hentAlleOppfolgingsenheter())
     }
 
     @ParameterizedTest
@@ -54,7 +50,7 @@ class AoOppfolgingskontorClientImplTest {
             """{ "errors": [ { "message": "Validation error" } ], "data": null }""",
             """{ "data": null }""",
             """{ "data": { "alleKontor": [ { "kontorNavn": "Mangler id" } ] } }""",
-            """{ "data": { "alleKontor": [ { "kontorId": " ", "kontorNavn": "Blank id" } ] } }""",
+            """{ "data": { "alleKontor": [ { "kontorId": " " } ] } }""",
         ]
     )
     fun `hentAlleOppfolgingsenheter kaster feil ved ugyldig svar`(responsBody: String) {
@@ -64,42 +60,35 @@ class AoOppfolgingskontorClientImplTest {
     }
 
     @Test
-    fun `hentAlleOppfolgingsenheter caches ikke tom liste`(wireMockRuntimeInfo: WireMockRuntimeInfo) {
+    fun `hentAlleOppfolgingsenheter cacher gyldig liste men ikke tom liste`(wireMockRuntimeInfo: WireMockRuntimeInfo) {
         stubAlleKontor("""{ "data": { "alleKontor": [] } }""")
 
-        AnnotationConfigApplicationContext().use { context ->
-            context.beanFactory.registerSingleton("aoOppfolgingskontorUrl", "http://localhost:" + wireMockRuntimeInfo.httpPort)
-            context.register(CachetKlientTestConfig::class.java)
-            context.refresh()
-            val cachetKlient = context.getBean(AoOppfolgingskontorClient::class.java)
+        ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(CacheAutoConfiguration::class.java))
+            .withUserConfiguration(CacheConfig::class.java)
+            .withBean(AoOppfolgingskontorClient::class.java, {
+                AoOppfolgingskontorClientImpl("http://localhost:" + wireMockRuntimeInfo.httpPort, { "SYSTEM_TOKEN" })
+            })
+            .run { context ->
+                val cachetKlient = context.getBean(AoOppfolgingskontorClient::class.java)
 
-            cachetKlient.hentAlleOppfolgingsenheter()
-            cachetKlient.hentAlleOppfolgingsenheter()
-        }
+                cachetKlient.hentAlleOppfolgingsenheter()
+                cachetKlient.hentAlleOppfolgingsenheter()
+                verify(exactly(2), postRequestedFor(urlEqualTo("/graphql")))
 
-        verify(exactly(2), postRequestedFor(urlEqualTo("/graphql")))
+                stubAlleKontor("""{ "data": { "alleKontor": [ { "kontorId": "0101" } ] } }""")
+                cachetKlient.hentAlleOppfolgingsenheter()
+                cachetKlient.hentAlleOppfolgingsenheter()
+                verify(exactly(3), postRequestedFor(urlEqualTo("/graphql")))
+            }
     }
 
     private fun stubAlleKontor(responsBody: String) {
         givenThat(
             post(urlEqualTo("/graphql"))
                 .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer SYSTEM_TOKEN"))
-                .withRequestBody(equalToJson("""{"query":"query { alleKontor { kontorId kontorNavn } }"}"""))
+                .withRequestBody(equalToJson("""{"query":"query { alleKontor { kontorId } }"}"""))
                 .willReturn(aResponse().withStatus(200).withBody(responsBody))
         )
     }
-}
-
-// Bevisst uten @Configuration, slik at klassen ikke plukkes opp av komponentskanning i andre Spring-tester.
-@EnableCaching
-class CachetKlientTestConfig {
-
-    @Bean
-    fun cacheManager(): CacheManager = SimpleCacheManager().apply {
-        setCaches(listOf(ConcurrentMapCache(CacheConfig.ALLE_OPPFOLGINGSENHETER_CACHE_NAME)))
-    }
-
-    @Bean
-    fun aoOppfolgingskontorClient(aoOppfolgingskontorUrl: String): AoOppfolgingskontorClient =
-        AoOppfolgingskontorClientImpl(aoOppfolgingskontorUrl, { "SYSTEM_TOKEN" })
 }
