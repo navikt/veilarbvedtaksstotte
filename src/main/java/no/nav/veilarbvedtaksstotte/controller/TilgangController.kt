@@ -57,6 +57,18 @@ class TilgangController(
         authService.sjekkInternBruker()
         authService.sjekkModiaGenerellTilgang()
 
+        try {
+            authService.sjekkTilgangTilBrukerEllerBrukerOgEnhet(
+                TilgangType.LESE,
+                Fnr.of(request.brukerId.get())
+            )
+            return
+        } catch (e: ResponseStatusException) {
+            if (e.statusCode != HttpStatus.FORBIDDEN) {
+                throw e
+            }
+        }
+
         tilgangsmaskinClient.opprettEnkelttilgang(
             authService.innloggetVeilederIdent,
             request.brukerId,

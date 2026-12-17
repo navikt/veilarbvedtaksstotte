@@ -14,6 +14,7 @@ import no.nav.common.utils.fn.UnsafeSupplier
 import no.nav.poao_tilgang.client.Decision
 import no.nav.poao_tilgang.client.NavAnsattBehandleStrengtFortroligBrukerePolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerPolicyInput
+import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilModiaPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilNavEnhetPolicyInput
 import no.nav.poao_tilgang.client.PoaoTilgangClient
@@ -44,10 +45,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.reset
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
@@ -113,6 +116,7 @@ class KvalitetssikringVerdikjedeTest {
     lateinit var norg2Client: Norg2Client
 
     private data class TestBruker(val ident: String, val navn: String, val oid: UUID)
+    private var kvalitetssikrerHarTilgangTilBruker = true
 
     companion object {
         private val VEILEDER = TestBruker(
@@ -143,6 +147,10 @@ class KvalitetssikringVerdikjedeTest {
     fun setup() {
         DbTestUtils.cleanupDb(jdbcTemplate)
         reset(unleash, poaoTilgangClient, veilarbveilederClient, tilgangsmaskinClient, norg2Client)
+        kvalitetssikrerHarTilgangTilBruker = true
+        doAnswer {
+            kvalitetssikrerHarTilgangTilBruker = true
+        }.whenever(tilgangsmaskinClient).opprettEnkelttilgang(any(), any(), any(), any())
 
         val veilederEnhet = Enhet().setEnhetNr(VEILEDER_ENHET).setNavn(TEST_OPPFOLGINGSENHET_NAVN)
         whenever(norg2Client.checkHealth()).thenReturn(HealthCheckResult.healthy())
@@ -194,6 +202,32 @@ class KvalitetssikringVerdikjedeTest {
         konfigurerTilgangsmodell(nyTilgangsmodell = true, kvalitetssikrerHarTilgangTilBrukersEnhet = false)
 
         kjorFullVerdikjede(nyTilgangsmodell = true)
+    }
+
+    @Test
+    fun `enkelttilgang opprettes ikke nar kvalitetssikrer allerede har tilgang`() {
+        konfigurerTilgangsmodell(nyTilgangsmodell = true, kvalitetssikrerHarTilgangTilBrukersEnhet = true)
+
+        som(KVALITETSSIKRER, post("/api/v1/tilgang/enkelttilgang").jsonBody("""{"brukerId":"${TEST_FNR.get()}"}"""))
+            .andExpect(status().isOk)
+
+        verifyNoInteractions(tilgangsmaskinClient)
+    }
+
+    @Test
+    fun `enkelttilgang opprettes nar kvalitetssikrer ikke allerede har tilgang`() {
+        konfigurerTilgangsmodell(nyTilgangsmodell = true, kvalitetssikrerHarTilgangTilBrukersEnhet = false)
+        kvalitetssikrerHarTilgangTilBruker = false
+
+        som(KVALITETSSIKRER, post("/api/v1/tilgang/enkelttilgang").jsonBody("""{"brukerId":"${TEST_FNR.get()}"}"""))
+            .andExpect(status().isOk)
+
+        verify(tilgangsmaskinClient).opprettEnkelttilgang(
+            eq(KVALITETSSIKRER.ident),
+            eq(NorskIdent.of(TEST_FNR.get())),
+            any(),
+            any()
+        )
     }
 
     @Test
@@ -250,6 +284,9 @@ class KvalitetssikringVerdikjedeTest {
             .andExpect(status().isOk)
 
         // 4) & 5) Kvalitetssikrer (på en annen enhet) søker opp utkast og finner det konkrete utkastet
+        if (nyTilgangsmodell) {
+            kvalitetssikrerHarTilgangTilBruker = false
+        }
         val sokBody = """{"fra":0,"antall":100,"filter":{"enheter":["$VEILEDER_ENHET"]}}"""
         som(KVALITETSSIKRER, post("/api/beslutteroversikt/sok").jsonBody(sokBody))
             .andExpect(status().isOk)
@@ -261,6 +298,9 @@ class KvalitetssikringVerdikjedeTest {
 
         // 6) Kvalitetssikrer åpner utkastet og leser innholdet (med enkelttilgang i ny modell) og tar oppgaven
         if (nyTilgangsmodell) {
+            som(KVALITETSSIKRER, post("/api/v1/tilgang/hent-tilgang").jsonBody("""{"brukerId":"$fnr"}"""))
+                .andExpect(status().isOk)
+                .andExpect(content().string("false"))
             som(KVALITETSSIKRER, post("/api/v1/tilgang/enkelttilgang").jsonBody("""{"brukerId":"$fnr"}"""))
                 .andExpect(status().isOk)
             verify(tilgangsmaskinClient).opprettEnkelttilgang(
@@ -394,7 +434,13 @@ class KvalitetssikringVerdikjedeTest {
             val decision = when (val input = invocation.getArgument<PolicyInput>(0)) {
                 is NavAnsattTilgangTilModiaPolicyInput -> Decision.Permit
                 is NavAnsattBehandleStrengtFortroligBrukerePolicyInput -> Decision.Permit
-                is NavAnsattTilgangTilEksternBrukerPolicyInput -> Decision.Permit
+                is NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput -> Decision.Permit
+                is NavAnsattTilgangTilEksternBrukerPolicyInput -> when {
+                    input.navAnsattAzureId == KVALITETSSIKRER.oid &&
+                        kvalitetssikrerHarTilgangTilBruker -> Decision.Permit
+                    input.navAnsattAzureId == VEILEDER.oid -> Decision.Permit
+                    else -> Decision.Deny("Kvalitetssikrer mangler tilgang til brukeren", "IKKE_TILGANG_TIL_BRUKER")
+                }
                 is NavAnsattTilgangTilNavEnhetPolicyInput -> when {
                     input.navAnsattAzureId == VEILEDER.oid && input.navEnhetId == VEILEDER_ENHET -> Decision.Permit
                     input.navAnsattAzureId == KVALITETSSIKRER.oid && input.navEnhetId == KVALITETSSIKRER_ENHET -> Decision.Permit
