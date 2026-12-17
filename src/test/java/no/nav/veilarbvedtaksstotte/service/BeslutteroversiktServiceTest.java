@@ -213,6 +213,8 @@ public class BeslutteroversiktServiceTest {
 
         assertEquals(1, resultat.getTotaltAntall());
         assertEquals(List.of(bruker.withBrukerFnr("").withBrukerFornavn("").withBrukerEtternavn("")), resultat.getBrukere());
+        verify(authService).harInnloggetVeilederTilgangTilBrukere(List.of("11111111111"));
+        verify(authService, never()).harInnloggetVeilederTilgangTilBrukereMedKjerneregler(any());
     }
 
     @Test
@@ -409,11 +411,28 @@ public class BeslutteroversiktServiceTest {
         BeslutteroversiktBruker bruker = lagBruker(42, "11111111111", "Fornavn", "Etternavn");
         when(beslutteroversiktRepository.sokEtterBrukere(any(), any(NavIdent.class), anyList()))
                 .thenReturn(new BrukereMedAntall(List.of(bruker), 1));
-        when(authService.harInnloggetVeilederTilgangTilBrukere(any())).thenReturn(Map.of("11111111111", false));
+        when(authService.harInnloggetVeilederTilgangTilBrukereMedKjerneregler(any())).thenReturn(Map.of("11111111111", false));
 
         BrukereMedAntall resultat = beslutteroversiktService.hentBeslutteroversikt(new BeslutteroversiktSok());
 
         assertEquals(List.of(bruker.withBrukerFnr("").withBrukerFornavn("").withBrukerEtternavn("")), resultat.getBrukere());
+        verify(authService).harInnloggetVeilederTilgangTilBrukereMedKjerneregler(List.of("11111111111"));
+        verify(authService, never()).harInnloggetVeilederTilgangTilBrukere(any());
+    }
+
+    @Test
+    public void landsdekkende__skal_vise_brukere_med_kjerneregeltilgang_uten_full_tilgang() {
+        slaPaLandsdekkendeModus();
+        String fnr = "11111111111";
+        BeslutteroversiktBruker bruker = lagBruker(42, fnr, "Fornavn", "Etternavn");
+        when(beslutteroversiktRepository.sokEtterBrukere(any(), any(NavIdent.class), anyList()))
+                .thenReturn(new BrukereMedAntall(List.of(bruker), 1));
+        when(authService.harInnloggetVeilederTilgangTilBrukereMedKjerneregler(any())).thenReturn(Map.of(fnr, true));
+
+        BrukereMedAntall resultat = beslutteroversiktService.hentBeslutteroversikt(new BeslutteroversiktSok());
+
+        assertEquals(List.of(bruker), resultat.getBrukere());
+        verify(authService, never()).harInnloggetVeilederTilgangTilBrukere(any());
     }
 
     @Test
@@ -425,7 +444,7 @@ public class BeslutteroversiktServiceTest {
         when(beslutteroversiktRepository.sokEtterBrukere(any(), any(NavIdent.class), anyList()))
                 .thenReturn(new BrukereMedAntall(List.of(bruker), 1));
         when(etiketterService.hentEtiketter(List.of(fnr))).thenReturn(Map.of(fnr, etiketter));
-        when(authService.harInnloggetVeilederTilgangTilBrukere(any())).thenReturn(Map.of(fnr, false));
+        when(authService.harInnloggetVeilederTilgangTilBrukereMedKjerneregler(any())).thenReturn(Map.of(fnr, false));
 
         BrukereMedAntall resultat = beslutteroversiktService.hentBeslutteroversikt(new BeslutteroversiktSok());
 

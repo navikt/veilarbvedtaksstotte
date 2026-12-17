@@ -50,7 +50,9 @@ class BeslutteroversiktService(
         val resultat = beslutteroversiktRepository.sokEtterBrukere(sok, veilederIdent, ekskluderteEnheter)
         val brukereMedEtiketter = leggTilEtiketter(resultat.brukere)
 
-        return resultat.copy(brukere = sensurerBrukere(brukereMedEtiketter))
+        return resultat.copy(
+            brukere = sensurerBrukere(brukereMedEtiketter, authService::harInnloggetVeilederTilgangTilBrukereMedKjerneregler)
+        )
     }
 
     // Søk begrenset til veilederens enheter (togglen er av).
@@ -103,9 +105,16 @@ class BeslutteroversiktService(
     // Returnerer brukerne i samme rekkefølge. Brukere veilederen ikke har bekreftet tilgang til,
     // får tomt fnr og navn.
     fun sensurerBrukere(brukere: List<BeslutteroversiktBruker>): List<BeslutteroversiktBruker> {
+        return sensurerBrukere(brukere, authService::harInnloggetVeilederTilgangTilBrukere)
+    }
+
+    private fun sensurerBrukere(
+        brukere: List<BeslutteroversiktBruker>,
+        sjekkTilgang: (List<String>) -> Map<String, Boolean>
+    ): List<BeslutteroversiktBruker> {
         if (brukere.isEmpty()) return brukere
 
-        val tilgang = authService.harInnloggetVeilederTilgangTilBrukere(brukere.map { it.brukerFnr })
+        val tilgang = sjekkTilgang(brukere.map { it.brukerFnr })
 
         return brukere.map { bruker ->
             if (tilgang[bruker.brukerFnr] == true) bruker

@@ -193,12 +193,25 @@ class AuthService(
     }
 
     fun harInnloggetVeilederTilgangTilBrukere(brukerFnrs: List<String>): Map<String, Boolean> {
+        return harInnloggetVeilederTilgangTilBrukere(brukerFnrs) { veilederId, fnr ->
+            NavAnsattTilgangTilEksternBrukerPolicyInput(veilederId, TilgangType.SKRIVE, fnr)
+        }
+    }
+
+    fun harInnloggetVeilederTilgangTilBrukereMedKjerneregler(brukerFnrs: List<String>): Map<String, Boolean> {
+        return harInnloggetVeilederTilgangTilBrukere(brukerFnrs) { veilederId, fnr ->
+            NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput(veilederId, TilgangType.SKRIVE, fnr)
+        }
+    }
+
+    private fun harInnloggetVeilederTilgangTilBrukere(
+        brukerFnrs: List<String>,
+        policyInput: (UUID, String) -> PolicyInput
+    ): Map<String, Boolean> {
         val tilgangTilBrukere: MutableMap<String, Boolean> = HashMap()
         brukerFnrs.forEach {
             val permitTilgang = poaoTilgangClient.evaluatePolicy(
-                NavAnsattTilgangTilEksternBrukerPolicyInput(
-                    hentInnloggetVeilederUUID(), TilgangType.SKRIVE, it
-                )
+                policyInput(hentInnloggetVeilederUUID(), it)
             ).map { decision -> decision.isPermit }.getOrDefault(false)
             tilgangTilBrukere.put(it, permitTilgang)
         }

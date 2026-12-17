@@ -14,6 +14,7 @@ import no.nav.common.utils.fn.UnsafeSupplier
 import no.nav.poao_tilgang.client.Decision
 import no.nav.poao_tilgang.client.NavAnsattBehandleStrengtFortroligBrukerePolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerPolicyInput
+import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilModiaPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilNavEnhetPolicyInput
 import no.nav.poao_tilgang.client.PoaoTilgangClient
@@ -283,6 +284,9 @@ class KvalitetssikringVerdikjedeTest {
             .andExpect(status().isOk)
 
         // 4) & 5) Kvalitetssikrer (på en annen enhet) søker opp utkast og finner det konkrete utkastet
+        if (nyTilgangsmodell) {
+            kvalitetssikrerHarTilgangTilBruker = false
+        }
         val sokBody = """{"fra":0,"antall":100,"filter":{"enheter":["$VEILEDER_ENHET"]}}"""
         som(KVALITETSSIKRER, post("/api/beslutteroversikt/sok").jsonBody(sokBody))
             .andExpect(status().isOk)
@@ -294,7 +298,9 @@ class KvalitetssikringVerdikjedeTest {
 
         // 6) Kvalitetssikrer åpner utkastet og leser innholdet (med enkelttilgang i ny modell) og tar oppgaven
         if (nyTilgangsmodell) {
-            kvalitetssikrerHarTilgangTilBruker = false
+            som(KVALITETSSIKRER, post("/api/v1/tilgang/hent-tilgang").jsonBody("""{"brukerId":"$fnr"}"""))
+                .andExpect(status().isOk)
+                .andExpect(content().string("false"))
             som(KVALITETSSIKRER, post("/api/v1/tilgang/enkelttilgang").jsonBody("""{"brukerId":"$fnr"}"""))
                 .andExpect(status().isOk)
             verify(tilgangsmaskinClient).opprettEnkelttilgang(
@@ -428,6 +434,7 @@ class KvalitetssikringVerdikjedeTest {
             val decision = when (val input = invocation.getArgument<PolicyInput>(0)) {
                 is NavAnsattTilgangTilModiaPolicyInput -> Decision.Permit
                 is NavAnsattBehandleStrengtFortroligBrukerePolicyInput -> Decision.Permit
+                is NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput -> Decision.Permit
                 is NavAnsattTilgangTilEksternBrukerPolicyInput -> when {
                     input.navAnsattAzureId == KVALITETSSIKRER.oid &&
                         kvalitetssikrerHarTilgangTilBruker -> Decision.Permit

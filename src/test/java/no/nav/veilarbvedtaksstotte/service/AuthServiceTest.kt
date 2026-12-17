@@ -12,6 +12,7 @@ import no.nav.common.types.identer.EnhetId
 import no.nav.common.utils.fn.UnsafeRunnable
 import no.nav.poao_tilgang.client.Decision
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerPolicyInput
+import no.nav.poao_tilgang.client.NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilModiaPolicyInput
 import no.nav.poao_tilgang.client.NavAnsattTilgangTilNavEnhetPolicyInput
 import no.nav.poao_tilgang.client.PoaoTilgangClient
@@ -184,6 +185,36 @@ class AuthServiceTest {
             assertTrue(
                 harInnloggetVeilederTilgangTilBrukere.keys.stream()
                     .allMatch { harInnloggetVeilederTilgangTilBrukere.get(it) == true })
+        }
+    }
+
+    @Test
+    fun `kjerneregler krever SKRIVE og gir bare tilgang ved permit`() {
+        val brukere = listOf("1111", "2222", "3333")
+        whenever(poaoTilgangClient.evaluatePolicy(org.mockito.kotlin.any()))
+            .thenReturn(ApiResult.success(Decision.Deny("", "")))
+
+        withContext(UserRole.INTERN) {
+            val veilederId = authService.hentInnloggetVeilederUUID()
+            whenever(
+                poaoTilgangClient.evaluatePolicy(
+                    NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput(veilederId, TilgangType.SKRIVE, brukere[0])
+                )
+            ).thenReturn(ApiResult.success(Decision.Permit))
+            whenever(
+                poaoTilgangClient.evaluatePolicy(
+                    NavAnsattTilgangTilEksternBrukerKjernereglerPolicyInput(veilederId, TilgangType.SKRIVE, brukere[2])
+                )
+            ).thenReturn(ApiResult.failure(NetworkApiException(RuntimeException("nede"))))
+
+            assertEquals(
+                mapOf(brukere[0] to true, brukere[1] to false, brukere[2] to false),
+                authService.harInnloggetVeilederTilgangTilBrukereMedKjerneregler(brukere)
+            )
+            assertEquals(
+                mapOf(brukere[0] to false),
+                authService.harInnloggetVeilederTilgangTilBrukere(listOf(brukere[0]))
+            )
         }
     }
 
