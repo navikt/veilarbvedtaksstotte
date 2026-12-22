@@ -19,7 +19,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <common.version>4.2026.12.15_09.08-865fd52fdb23</common.version>
+        <common.version>4.2026.12.22_08.59-93168f21f16b</common.version>
         <kotlin.version>2.4.21</kotlin.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <unleash.version>12.3.3</unleash.version>
