@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -20,7 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <common.version>4.2026.12.15_09.08-865fd52fdb23</common.version>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <unleash.version>12.3.3</unleash.version>
         <confluent.version>8.4.1</confluent.version>
@@ -199,7 +199,7 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>3.2.1</version>
+            <version>3.3.0</version>
         </dependency>
         <dependency>
             <groupId>com.zaxxer</groupId>
@@ -313,7 +313,7 @@
         <dependency>
             <groupId>com.google.cloud</groupId>
             <artifactId>google-cloud-bigquery</artifactId>
-            <version>2.78.0</version>
+            <version>2.80.0</version>
         </dependency>
         <dependency>
             <groupId>org.apache.avro</groupId>
